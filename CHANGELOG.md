@@ -3,7 +3,7 @@
 本项目遵循[语义化版本](https://semver.org/lang/zh-CN/)与 [Keep a Changelog](https://keepachangelog.com/zh-CN/) 格式。
 版本号以 `pyproject.toml` 为准（PEP 440：`1.0.3b1` = 1.0.3-beta）。
 
-## [未发布]
+## [1.0.10] - 2026-12-01
 
 自 `1.0.9` 以来的用户可见变更：
 
@@ -39,6 +39,11 @@
 - **出厂人格持久删除**：删除写入 tombstone，重启播种不再补回；重新保存同名人格会清除 tombstone。
 
 > 上轮评审遗留项（含交叉复核 XM-1~XM-5）的去向见 `BACKLOG.md`，不在此重复展开。
+
+### 验证
+
+默认套件 4047 passed / 83 skipped；带 `TEST_DATABASE_URL` 4145 passed / 9 skipped；
+ruff check、format check、pyright 与 `check_review_docs.py` 均通过；RUN_PERF 9 passed。
 
 ## [1.0.9] - 2026-11-05
 
