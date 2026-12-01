@@ -393,6 +393,52 @@ class TestSeedRuntimeDir:
             pytest.skip("权限位是 POSIX 专属（Windows 上无意义）")
         assert stat.S_IMODE((runtime / "yun.md").stat().st_mode) == 0o600
 
+    def test_seed_target_is_0600_before_replace(self, tmp_path, monkeypatch):
+        import os
+        import stat
+
+        from agentcore.personas import manager as mgr
+
+        monkeypatch.setattr(mgr, "TEMPLATES_DIR", self._fake_package(tmp_path))
+        runtime = tmp_path / "data" / "personas"
+        seen: list[int] = []
+        real_replace = mgr.os.replace
+
+        def spy_replace(src, dst):
+            seen.append(stat.S_IMODE(os.stat(src).st_mode))
+            return real_replace(src, dst)
+
+        monkeypatch.setattr(mgr.os, "replace", spy_replace)
+        mgr._seed_runtime_dir(runtime)
+        if os.name != "posix":
+            pytest.skip("权限位是 POSIX 专属（Windows 上无意义）")
+        assert seen and all(mode == 0o600 for mode in seen)
+
+    def test_load_manager_seeds_personas_dir(self, tmp_path, monkeypatch):
+        from agentcore.personas import manager as mgr
+
+        pkg = self._fake_package(tmp_path)
+        default = tmp_path / "default"
+        custom = tmp_path / "custom"
+        monkeypatch.setattr(mgr, "TEMPLATES_DIR", pkg)
+        monkeypatch.setattr(mgr, "DEFAULT_PERSONAS_DIR", default)
+        monkeypatch.setenv("PERSONAS_DIR", str(custom))
+        pm = mgr.load_manager()
+        assert pm.dir == custom.resolve()
+        assert sorted(p.name for p in pm.list()) == ["mine", "yun"]
+        assert not default.exists()
+
+    def test_load_manager_degrades_when_seed_fails(self, monkeypatch, caplog):
+        from agentcore.personas import manager as mgr
+
+        def boom(_dir):
+            raise PermissionError("read-only")
+
+        monkeypatch.setattr(mgr, "_seed_runtime_dir", boom)
+        pm = mgr.load_manager()
+        assert isinstance(pm, mgr.PersonaManager)
+        assert "personas 播种失败" in caplog.text
+
 
 class TestStartupWiring:
     """2026-11-17 事故回归：装配处曾用裸 ``PersonaManager()``（不播种）。
@@ -404,14 +450,25 @@ class TestStartupWiring:
     """
 
     def test_plugin_wiring_uses_load_manager(self):
+        import ast
         from pathlib import Path
 
         import plugins.qq_agent_adapter as pkg
 
-        src = Path(pkg.__file__).read_text(encoding="utf-8")
-        assert "load_manager()" in src, (
+        tree = ast.parse(Path(pkg.__file__).read_text(encoding="utf-8"))
+        assigns = [
+            node
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Assign)
+            and any(
+                isinstance(t, ast.Name) and t.id == "persona_manager"
+                for t in node.targets
+            )
+        ]
+        assert len(assigns) == 1, "persona_manager 必须且只能赋值一次"
+        value = assigns[0].value
+        assert isinstance(value, ast.Call) and isinstance(value.func, ast.Name)
+        assert value.func.id == "load_manager", (
             "装配处必须走 load_manager()（带首启播种）；裸 PersonaManager() 在"
             " data/personas 缺失时扫空目录，所有人格静默回退默认"
         )
-        # 裸构造不允许再出现（防止下次重构又退回去）
-        assert "persona_manager = PersonaManager()" not in src

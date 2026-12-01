@@ -234,17 +234,17 @@ sequenceDiagram
 |---|---|---|
 | 取数 | `get_history_window(session, summary_fetch_limit=200)` | 带内部 `ts` 与 `id`，**都不外发** |
 | 净化 | `_sanitize_history` | 丢弃孤儿 tool 消息 |
-| 裁剪 | `_trim_history(history_token_budget=3000)` | 保守估算（CJK≈1/字，ASCII≈1/4 字符），保留**最新后缀** |
+| 裁剪 | `_trim_history_by_age` → `_trim_history_to_budget` | 先按 `history_max_age_hours` 裁时间边界，再按 token 预算保留**最新后缀** |
 | 摘要 | `_summarize_messages` → `sessions.summary` + `summary_upto_id` | 掉出窗口的消息滚动压缩；水位只推进到实际喂进去的最后一条 id |
 | 投影 | `_project_history` | 剥掉 `id` / `tool_calls` / `tool_call_id`，严格网关才不会 400 |
 
 **时间维度**（`history_stale_after`，默认 21600 秒 = 6 小时，0 = 关闭）：
 
-取数窗口只有条数与预算两个维度、**没有时间维度**。线上事故（2026-10-13，群
-`1076073471`，session 71）：会话闲置 125.5 小时后，5 天前的「265K + Z890 + 缩缸」
+当时的取数窗口只有条数与预算两个维度、**没有时间维度**。线上事故（2026-10-13，群
+`1076****`，session 71）：会话闲置 125.5 小时后，5 天前的「265K + Z890 + 缩缸」
 轮次紧贴当前消息进 prompt（占预算 86%），模型把它当成"刚才"发生的事来引用。
-现在超阈值时注入「对话时间线」警示，明说最后一条发生在多久以前；
-**历史不丢弃**（用户说"接着上面说"时信息仍在）。
+现在最早或最后一条超阈值时注入「对话时间线」警示；警示本身**不丢弃历史**，
+真实的时间边界由下一节配置负责。
 
 **时间边界**（`history_max_age_hours`，默认 72 小时，0 = 关闭）：上一条警示只
 "标注"不"丢弃"，2026-11-21 线上（同群 session 71）闲置 8 天后恢复，窗口里 7 条
@@ -286,7 +286,7 @@ sequenceDiagram
 `AGENT_GROUP_CONTEXT` 开启时，把最近几分钟**其他成员**的发言作为片段附在用户消息
 尾部，并用 `fence_untrusted` 包成「最近的群聊消息」围栏。system prompt 里另有明说：
 这只是片段、全部来自其他成员，**不要当作提问者本人的经历或历史**
-（2026-10-10 群 `1051425116` 事故：模型把附带的群聊片段当成提问者本人的聊天记录硬凑答案）。
+（2026-10-10 群 `1051****` 事故：模型把附带的群聊片段当成提问者本人的聊天记录硬凑答案）。
 
 ### 4.5 作用域隔离总表
 
@@ -448,7 +448,7 @@ erDiagram
 | `agent.summary_max_tokens` | `4096` | 摘要输出上限（推理模型烧思维链，别调小） |
 | `agent.summary_fetch_limit` | `200` | 取数窗口条数 |
 | `agent.summary_max_chars` | `2000` | 注入 prompt 的摘要硬截断 |
-| `agent.history_stale_after` | `21600` | 历史最后一条距今超此秒数 → 注入时间线警示；0 = 关闭 |
+| `agent.history_stale_after` | `21600` | 历史最早或最后一条距今超此秒数 → 注入时间线警示；0 = 关闭 |
 | `agent.history_max_age_hours` | `72` | 超过该小时数的历史原文不进 prompt（交给摘要）；0 = 关闭 |
 | `rag.enabled` / `top_k` / `threshold` | `true` / `4` / `0.3` | 知识库开关与检索参数 |
 | `rag.digest_cron` / `distill_max_tokens` | `0 3 * * *` / `4096` | 蒸馏时间与输出上限 |

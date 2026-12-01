@@ -9,8 +9,8 @@
 
 流程：find（最新 .sql.gz）→ verify（SHA256 + 可读）→ 建临时库 → restore →
 行数对比（源 vs 临时库，容忍备份后的正常增量 --max-drift-pct）→ 向量抽查
-（等距样本 md5 + 非空率 + 维度）→ migrate 账本自愈（备份排除 schema_migrations，
-恢复库必须能从空账本重建到代码最新版）→ 删临时库。
+（等距样本 md5 + 非空率 + 列类型维度，空表也校验）→ migrate + repair_schema 自愈
+（备份排除 schema_migrations，恢复库必须能从空账本重建并通过启动修复）→ 删临时库。
 成功清场并退出 0；失败保留临时库现场退出 1，供排查。
 
 安全边界：写面只有 ``agent_demo_scratch``（固定名，与 scratch_db 同款
@@ -24,6 +24,8 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
+import math
 import os
 import sys
 import urllib.parse as up
@@ -43,8 +45,9 @@ from agentcore.backup import (
     restore_database,
     verify_backup,
 )
+from agentcore.embedding.client import DEFAULT_DIM as EMBEDDING_DEFAULT_DIM
 
-DEFAULT_DIM = 1024
+DEFAULT_DIM = EMBEDDING_DEFAULT_DIM
 VECTOR_TABLE = "kb_chunks"
 _CHECKSUM_NOTE = {
     "verified": "SHA256 一致",
@@ -64,12 +67,25 @@ def _scratch_url() -> str:
 
 
 def mask_url(url: str) -> str:
-    """连接串密码打码（报告与 cron 日志不落明文密码）。"""
+    """连接串密码打码（报告与 cron 日志不落明文密码）。
+
+    asyncpg 既接受 userinfo 密码，也接受 query 中的 ``password`` /
+    ``sslpassword``；两者都不能进入输出。
+    """
     parts = up.urlparse(url)
-    if parts.password is None:
-        return url
-    netloc = parts.netloc.replace(f":{parts.password}@", ":***@", 1)
-    return parts._replace(netloc=netloc).geturl()
+    netloc = parts.netloc
+    if parts.password is not None:
+        netloc = netloc.replace(f":{parts.password}@", ":***@", 1)
+    query = parts.query
+    pairs = up.parse_qsl(query, keep_blank_values=True)
+    if any(k.lower() in {"password", "sslpassword"} for k, _ in pairs):
+        query = up.urlencode(
+            [
+                (k, "***" if k.lower() in {"password", "sslpassword"} else v)
+                for k, v in pairs
+            ]
+        )
+    return parts._replace(netloc=netloc, query=query).geturl()
 
 
 def pick_latest_backup(directory: str) -> Path:
@@ -97,15 +113,29 @@ async def _create_scratch() -> str:
     return _scratch_url()
 
 
-async def table_counts(conn) -> dict[str, int]:
-    """逐表精确 count（pg_stat_user_tables 的 n_live_tup 是估算值，不能用于对账）。"""
+async def table_counts(conn, exclude: set[str] | None = None) -> dict[str, int]:
+    """逐表精确 count；设计内排除表不计数（尤其群原文大表）。"""
+    excluded = exclude or set()
     tables = [
         r[0]
         for r in await conn.fetch(
             "SELECT relname FROM pg_stat_user_tables ORDER BY relname"
         )
+        if r[0] not in excluded
     ]
     return {t: await conn.fetchval(f'SELECT count(*) FROM "{t}"') for t in tables}
+
+
+async def embedding_format(conn, table: str) -> str | None:
+    """读取向量列类型（如 vector(2048)），空表也能校验维度。"""
+    return await conn.fetchval(
+        "SELECT format_type(a.atttypid, a.atttypmod) "
+        "FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid "
+        "JOIN pg_namespace n ON n.oid=c.relnamespace "
+        "WHERE c.relname=$1 AND a.attname='embedding' AND NOT a.attisdropped "
+        "AND n.nspname=ANY(current_schemas(false))",
+        table,
+    )
 
 
 def compare_counts(
@@ -185,18 +215,20 @@ async def vector_health(conn, table: str) -> tuple[int, int, set[int]]:
 
 
 async def check_migration_selfheal(scratch_url: str, dim: int) -> list[str]:
-    """账本自愈：备份刻意排除 schema_migrations，恢复库必须能从空账本
-    migrate 到代码最新版——这是"恢复完能不能直接开机"的判据。"""
+    """账本/结构自愈：备份刻意排除 schema_migrations，恢复库必须能从空账本
+    migrate 到代码最新版，并通过启动期 repair_schema 的致命路径。"""
     import asyncpg
 
     from agentcore.memory.migrate import migrate
     from agentcore.memory.migrations import latest_version
+    from agentcore.memory.schema_repair import repair_schema
 
     pool = await asyncpg.create_pool(scratch_url)
     try:
         result = await migrate(pool, dim=dim)
+        await repair_schema(pool, dim=dim, allow_destructive=False)
     except Exception as exc:
-        return [f"migrate 失败（恢复库无法自愈账本）：{type(exc).__name__}: {exc}"]
+        return [f"migrate/repair 失败（恢复库无法自愈）：{type(exc).__name__}: {exc}"]
     finally:
         await pool.close()
     expected = str(latest_version())
@@ -213,6 +245,13 @@ def _dim_from_env() -> int:
         return DEFAULT_DIM
 
 
+def _dim_from_format(fmt: str | None) -> int | None:
+    if not fmt or not fmt.startswith("vector(") or not fmt.endswith(")"):
+        return None
+    raw = fmt[len("vector(") : -1]
+    return int(raw) if raw.isascii() and raw.isdigit() else None
+
+
 async def run(args) -> int:
     problems: list[str] = []
 
@@ -227,6 +266,11 @@ async def run(args) -> int:
         print(f"[2/6] verify 失败：{check.get('error') or '未知原因'}", file=sys.stderr)
         return 1
     print(f"[2/6] verify：{check['kind']}，校验和：{_CHECKSUM_NOTE[check['checksum']]}")
+    if check.get("kind") == "pg_dump_encrypted" or backup.name.endswith(".age"):
+        print(
+            "加密备份需先按 restore 同口径解密再演练；未创建临时库。", file=sys.stderr
+        )
+        return 1
     if args.dry_run:
         print("（--dry-run）到此为止，不建库不恢复")
         return 0
@@ -249,22 +293,13 @@ async def run(args) -> int:
 
     import asyncpg
 
+    src = scratch = None
     try:
         src = await asyncpg.connect(source_url)
-    except Exception as exc:
-        # L11（REVIEW-e079b8d..3a3ce4a）：源库连不上时 scratch 已含一整份
-        # 生产数据副本——与 restore 失败分支同口径：留现场 + 打印清场指引，
-        # 不留一个只有 traceback 的孤儿副本。
-        print(f"[5/6] 源库连接失败：{type(exc).__name__}: {exc}", file=sys.stderr)
-        print(
-            f"\n❌ 演练未通过。临时库 {SCRATCH_DB} 已保留现场，排查后："
-            f"python scripts/scratch_db.py drop --yes"
-        )
-        return 1
-    scratch = await asyncpg.connect(scratch_url)
-    try:
-        src_counts = await table_counts(src)
-        scratch_counts = await table_counts(scratch)
+        scratch = await asyncpg.connect(scratch_url)
+        excluded = set(_db_backup.BACKUP_EXCLUDED_TABLES)
+        src_counts = await table_counts(src, exclude=excluded)
+        scratch_counts = await table_counts(scratch, exclude=excluded)
         drift = compare_counts(src_counts, scratch_counts, args.max_drift_pct)
         problems += drift
         print(
@@ -273,6 +308,17 @@ async def run(args) -> int:
         )
 
         dim = _dim_from_env()
+        for table in ("facts", VECTOR_TABLE):
+            if table not in scratch_counts:
+                continue
+            s_fmt = await embedding_format(src, table)
+            r_fmt = await embedding_format(scratch, table)
+            if s_fmt != r_fmt:
+                problems.append(f"{table}: 向量列类型不一致 恢复{r_fmt} vs 源{s_fmt}")
+            parsed = _dim_from_format(r_fmt) or _dim_from_format(s_fmt)
+            if parsed:
+                dim = parsed
+
         if VECTOR_TABLE in scratch_counts:
             s_health = await vector_health(scratch, VECTOR_TABLE)
             r_health = await vector_health(src, VECTOR_TABLE)
@@ -285,8 +331,6 @@ async def run(args) -> int:
                     f"{VECTOR_TABLE}: 维度集合不一致 恢复{sorted(s_health[2])} "
                     f"vs 源{sorted(r_health[2])}"
                 )
-            if s_health[2]:
-                dim = sorted(s_health[2])[0]
             ids = await sample_ids(scratch, VECTOR_TABLE, args.sample)
             if ids:
                 s_fp = await vector_fingerprints(scratch, VECTOR_TABLE, ids)
@@ -305,11 +349,22 @@ async def run(args) -> int:
             heal = await check_migration_selfheal(scratch_url, dim)
             problems += heal
             print(
-                f"    账本自愈：{'通过' if not heal else '失败'}（migrate(dim={dim})）"
+                f"    账本自愈：{'通过' if not heal else '失败'}（migrate+repair dim={dim}）"
             )
+    except Exception as exc:
+        print(f"[5/6] 对账/自愈失败：{type(exc).__name__}: {exc}", file=sys.stderr)
+        print(
+            f"\n❌ 演练未通过。临时库 {SCRATCH_DB} 已保留现场，排查后："
+            f"python scripts/scratch_db.py drop --yes"
+        )
+        return 1
     finally:
-        await scratch.close()
-        await src.close()
+        if scratch is not None:
+            with contextlib.suppress(Exception):
+                await scratch.close()
+        if src is not None:
+            with contextlib.suppress(Exception):
+                await src.close()
 
     if problems:
         print("\n❌ 演练未通过：")
@@ -322,9 +377,17 @@ async def run(args) -> int:
         return 1
 
     if not args.keep_scratch:
-        await drop(True)
+        try:
+            await drop(True)
+        except Exception as exc:
+            print(f"清场失败：{type(exc).__name__}: {exc}", file=sys.stderr)
+            print(
+                f"临时库 {SCRATCH_DB} 可能仍在，排查后："
+                f"python scripts/scratch_db.py drop --yes"
+            )
+            return 1
     print(
-        "\n✅ 恢复演练通过：备份可用，恢复库可直接启动（账本自愈 OK）"
+        "\n✅ 恢复演练通过：备份可用，migrate/repair 自愈 OK"
         + ("" if args.keep_scratch else "，已清场")
     )
     return 0
@@ -356,6 +419,10 @@ def main() -> None:
         "--keep-scratch", action="store_true", help="成功也保留临时库（调试用）"
     )
     args = parser.parse_args()
+    if not math.isfinite(args.max_drift_pct) or args.max_drift_pct < 0:
+        parser.error("--max-drift-pct 必须是有限非负数")
+    if args.sample <= 0:
+        parser.error("--sample 必须是正整数")
     try:
         code = asyncio.run(run(args))
     except KeyboardInterrupt:

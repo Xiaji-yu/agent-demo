@@ -1184,6 +1184,16 @@ class TestReadonlyMemoryCommands:
         assert permitted("pidstat", ["-u", "1", "2"])[0]
         assert permitted("pidstat", ["-r", "-p", "1", "1", "1"])[0]
         assert permitted("pidstat", ["--human", "-d"])[0]
+        # 带取值的过滤选项必须消费操作数，而不是把操作数当采样间隔拒绝。
+        assert permitted("pidstat", ["-C", "python", "1", "1"])[0]
+        assert permitted("pidstat", ["-G", "worker", "1", "1"])[0]
+        assert permitted("pidstat", ["-U", "www-data", "1", "1"])[0]
+        assert permitted("pidstat", ["-T", "TASK", "1", "1"])[0]
+        assert permitted("pidstat", ["-p", "ALL", "1", "1"])[0]
+        assert permitted("pidstat", ["--dec=2", "1", "1"])[0]
+        for bad in ([""], [","], ["1,"], [",1"], ["1,,2"]):
+            ok, reason = permitted("pidstat", bad)
+            assert not ok and reason, bad
 
     def test_pmap_rc_files_and_kernel_addr_rejected(self):
         """M1：-n/-N/-C 会写 rc 文件（pmap -n 实测落 .pmaprc），-X 内核地址。"""
@@ -1214,6 +1224,9 @@ class TestReadonlyMemoryCommands:
             ["-b", "-M", "host"],
             ["-b", "--machine", "host"],
             ["-b", "--machine=.host"],
+            ["-b", "-Mhost"],
+            ["-b", "-bMhost"],
+            ["-b", "--mach=host"],
         ):
             ok, reason = permitted("systemd-cgtop", args)
             assert not ok, args

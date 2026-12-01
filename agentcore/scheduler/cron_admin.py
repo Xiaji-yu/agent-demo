@@ -302,11 +302,19 @@ def run_cron_action(action: str, rest: str, jobs_path=None, owner: str = "") -> 
         task = asyncio.get_running_loop().create_task(runner.run_job(hit))
         _BG_TASKS.add(task)
         task.add_done_callback(_BG_TASKS.discard)
+        hints = []
         if hit.delete_after_run:
-            return f"试跑已发起（{jid}）：一次性任务跑完即删除；结果将投递到 {hit.to}，完成后状态见 /cron。"
+            hints.append("一次性任务，成功投递后停用（不删除）")
         if hit.trusted:
-            return f"试跑已发起（{jid}）：trusted 任务，将以 {hit.owner} 权限真实执行一轮；结果将投递到 {hit.to}。"
-        return f"试跑已发起（{jid}）：结果将投递到 {hit.to}，完成后状态见 /cron。"
+            hints.append(
+                f"trusted，将以 {hit.owner} 权限真实执行一轮"
+                if hit.owner
+                else "trusted，但 owner 缺失，将按非 trusted 失败关闭执行"
+            )
+        msg = f"试跑已发起（{jid}）"
+        if hints:
+            msg += "：" + "；".join(hints)
+        return msg + f"；结果将投递到 {hit.to}，完成后状态见 /cron。"
 
     return f"未知动作：{action}"
 

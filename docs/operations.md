@@ -396,6 +396,8 @@ age -d -i key.txt <file> > <file>.sql.gz    # 恢复前先解密（私钥离线�
 python scripts/backup_db.py restore <file>.sql.gz --yes
 ```
 
+- **SHA-256 只做完整性校验，不是加密**：需要恢复使用的数据库密码不能哈希保存；
+  备份文件用 age、移动介质用 LUKS 等加密，并继续保留 token+2FA 下载门禁。
 - **私钥不要放服务器**：bot 只需要公钥；`restore` 不接受 `.age` 直读（会给出解密提示）
 - 开启加密后 **pg_dump 不可用/加密失败 → 备份直接失败**，不会回退 JSONL 明文
 - web「备份」页下载到的也是密文（`application/octet-stream`），可安全外传后再解密
@@ -416,8 +418,10 @@ python scripts/backup_db.py restore-archive --since 2026-09-08 --yes   # 只恢�
 
 **恢复演练（强烈建议定期跑）**：没真恢复过的备份等于信仰。`scripts/drill_restore.py` 把整条链
 固化成一条命令：选最新备份 → verify（SHA256）→ 灌进固定名临时库 `agent_demo_scratch` → 行数对比
-（容忍备份后增量，`--max-drift-pct` 默认 10%）→ 向量抽查（等距样本 md5 + 维度）→ `migrate` 账本
-自愈（备份排除 `schema_migrations`，恢复库必须能从空账本重建）→ 清场。源库全程只读，写面只有
+（容忍备份后增量，`--max-drift-pct` 默认 10%）→ 向量抽查（等距样本 md5 + 非空率 + 列类型维度，
+空表也校验）→ `migrate` + `repair_schema` 自愈（备份排除 `schema_migrations`，恢复库必须能从空账本
+重建并通过启动修复）→ 清场。restore 的 stdout 抽水与进程退出共用 600s 总超时；异常输出不携带
+连接密码。源库全程只读，写面只有
 一次性临时库；失败保留现场退出非 0（排查后 `python scripts/scratch_db.py drop --yes`）：
 
 ```bash

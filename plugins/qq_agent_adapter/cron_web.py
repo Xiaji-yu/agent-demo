@@ -338,7 +338,16 @@ async def save_reminder(item: dict, store) -> str:
         action="remind",
     )
     if item.get("id") and item["id"] != new_id:
-        await store.schedule_cancel(item["id"], user_id=None)
+        try:
+            await store.schedule_cancel(item["id"], user_id=None)
+        except Exception:
+            # add 已成功：必须补偿停用新行，避免端点报错后两条提醒都生效。
+            # 补偿也失败时保留原始异常，由上层记录失败审计与可读错误。
+            try:
+                await store.schedule_cancel(new_id, user_id=None)
+            except Exception:
+                logger.exception("提醒编辑补偿停用失败：new_id=%s", new_id)
+            raise
     return new_id
 
 
@@ -390,9 +399,13 @@ def run_agent_turn(job_id: str) -> str:
     task.add_done_callback(_BG_TASKS.discard)
     hints = []
     if hit.delete_after_run:
-        hints.append("一次性任务，跑完即删除")
+        hints.append("一次性任务，成功投递后停用（不删除）")
     if hit.trusted:
-        hints.append(f"trusted，将以 {hit.owner} 权限真实执行一轮")
+        hints.append(
+            f"trusted，将以 {hit.owner} 权限真实执行一轮"
+            if hit.owner
+            else "trusted，但 owner 缺失，将按非 trusted 失败关闭执行"
+        )
     msg = f"试跑已发起：{job_id}"
     if hints:
         msg += "（" + "；".join(hints) + "）"

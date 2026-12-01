@@ -320,8 +320,9 @@ fragment 不进服务器日志，页面读到手**预填** token 输入框（2FA
   6=周日**，APScheduler 口径，不是传统 cron 的 0=周日）、工作日、周末、
   单日/双日（**日期单双号**：1-31/2 与 2-30/2）、每月指定日期；编辑已存任务时
   回填「自定义 cron」表达式（jobs.json 只存表达式，反推不出原始频率）。
-- **提醒**：固定文本（≤200 字）、不走 LLM；编辑 = 取消旧的再建一条。
-- 保存走两段确认（challenge 绑定**规范化后的完整字段**）+ 审计
+- **提醒**：固定文本（≤200 字）、不走 LLM；编辑 = 先建新提醒，成功后再停用旧行；
+  旧行取消失败时补偿停用新行，避免双活跃。
+- 保存、启停、删除、试跑均走两段确认（challenge 绑定**规范化后的完整字段**）+ 审计
   （`cron_web_saved/toggled/deleted/run`）+ jobs.json 原子写/0600/改前备份；
   写后不用重启——tick 每次重读 jobs.json。
 - trusted 任务必须指定 `SUPERUSERS` 里的执行身份（owner），**默认保存为停用**；
@@ -414,7 +415,7 @@ Web 导入条目）——
 - **全部设置的单一事实源**是 `plugins/qq_agent_adapter/settings_spec.py`：
   `.env` 的 176 个键逐个带 `kind/group/label/description/live/writable/secret/cluster`，
   设置页由 API 返回的 schema 动态渲染（不再前后端各手抄一份白名单）
-- `config.yaml` 另有 35 个标量项（`agent` / `archive` / `backup` / `rag` / `push`），
+- `config.yaml` 另有 36 个标量项（`agent` / `archive` / `backup` / `rag` / `push`），
   同样由 `config_yaml.py` 的 `YAML_SPECS` 驱动；`push.jobs` 这类列表只展示、不可逐键编辑
 - **凭据与端点/URL 类（18 个）连键名都不进设置页响应体**：页面只显示"另有 N 个走 SSH"。
   其中 `SEARCH_API_KEY` / `SEARCH_BASE_URL` / `EMBEDDING_BASE_URL` / `EMBEDDING_API_KEY`
@@ -460,7 +461,7 @@ QQ 侧同名 `/reboot`（superuser 直接执行，无二次确认；web 重启�
 
 - 开启条件**缺一不可**：`AGENT_WEB_ALLOW_CIDRS` 已配置 **且** `AGENT_WEB_WRITE=1`
   （改后重启生效）；任一缺失写路由整体不挂载
-- **可写 109 个 `.env` 键 + 29 个 `config.yaml` 标量项**，按组渲染并支持搜索；
+- **可写 115 个 `.env` 键 + 30 个 `config.yaml` 标量项**，按组渲染并支持搜索；
   每项标「即时 / 重启生效」，保存 boot 项后页面提示需重启（面板底部有重启按钮）
 - **刻意不可写的边界**（仍是 SSH）：
   - 凭据/URL：API key、token、`DATABASE_URL`、`LLM_MODELS`（条目可内联 key）、

@@ -1212,7 +1212,14 @@ class TestChunkCountOverflowM4:
         chunks = ["甲" * 10, "乙" * 10, "丙" * 10, "丁" * 10, "戊" * 10]
         packed = outbound._repack_chunks(chunks, 3)
         assert len(packed) == 3
-        assert "".join(packed) == "".join(chunks)
+        assert "".join(packed).replace("\n", "") == "".join(chunks)
+
+    def test_repack_keeps_paragraph_separator(self):
+        chunks = [f"第{i}段" for i in range(31)]
+        packed = outbound._repack_chunks(chunks, 30)
+        assert len(packed) == 30
+        assert "\n" in packed[-1]
+        assert "第29段\n第30段" in packed[-1]
 
     def test_repack_noop_when_within_limit(self):
         chunks = ["a", "b", "c"]
@@ -1422,6 +1429,19 @@ class TestLayerBoundariesM13:
         )
         assert mode2 == MODE_CHUNKED
         assert bot2.apis() == ["send_group_msg"] * 4
+
+        six = paragraphs(6)
+        bot6 = FakeBot()
+        mode6 = await deliver_reply(
+            bot6,
+            kind="group",
+            ident=1,
+            text=six,
+            self_id="10001",
+            throttle=no_wait_throttle(),
+        )
+        assert mode6 == MODE_CHUNKED
+        assert bot6.apis() == ["send_group_msg"] * 6
 
         seven = paragraphs(7)
         bot3 = FakeBot()

@@ -863,6 +863,102 @@ class TestRestoreSqlNoDeadlock:
         B._feed_restore_stdin(src, proc)
         proc.wait(timeout=10)
 
+    def test_timeout_error_does_not_echo_password(self, tmp_path, monkeypatch):
+        """M-H1：容器 restore 超时异常不得把 PGPASSWORD 写进日志。"""
+        import gzip
+        import io
+        from types import SimpleNamespace
+
+        import agentcore.backup.db_backup as B
+
+        dump = tmp_path / "x.sql.gz"
+        with gzip.open(dump, "wb") as f:
+            f.write(b"SELECT 1;\n")
+
+        class _Proc:
+            def __init__(self, cmd):
+                self.cmd = cmd
+                self.stdin = io.BytesIO()
+                self.stdout = io.BytesIO(b"")
+                self.waits = 0
+
+            def wait(self, timeout=None):
+                self.waits += 1
+                if self.waits == 1:
+                    raise subprocess.TimeoutExpired(self.cmd, timeout)
+                return -9
+
+            def kill(self):
+                pass
+
+        monkeypatch.setattr(
+            B.shutil, "which", lambda n: None if n == "psql" else "/usr/bin/docker"
+        )
+        monkeypatch.setattr(
+            B.subprocess, "run", lambda *a, **k: SimpleNamespace(returncode=0)
+        )
+        monkeypatch.setattr(B.subprocess, "Popen", lambda cmd, **k: _Proc(cmd))
+
+        with pytest.raises(RuntimeError) as ei:
+            B._restore_sql(
+                "postgresql://u:S3cr3t!pw@h:5432/agent_demo_scratch", dump, False
+            )
+        assert "S3cr3t!pw" not in str(ei.value)
+        assert "PGPASSWORD" not in str(ei.value)
+
+    def test_timeout_covers_blocked_stdout(self, tmp_path, monkeypatch):
+        """M7：stdout 不 EOF 时也必须到达 600s 超时，不能永久阻塞。"""
+        import gzip
+        import io
+        import threading
+        from types import SimpleNamespace
+
+        import agentcore.backup.db_backup as B
+
+        dump = tmp_path / "x.sql.gz"
+        with gzip.open(dump, "wb") as f:
+            f.write(b"SELECT 1;\n")
+        release = threading.Event()
+        read_started = threading.Event()
+
+        class _Stdout:
+            def read(self):
+                read_started.set()
+                release.wait(timeout=5)
+                return b""
+
+        class _Proc:
+            def __init__(self, cmd):
+                self.cmd = cmd
+                self.stdin = io.BytesIO()
+                self.stdout = _Stdout()
+                self.waits = 0
+
+            def wait(self, timeout=None):
+                self.waits += 1
+                if self.waits == 1:
+                    raise subprocess.TimeoutExpired(self.cmd, timeout)
+                return -9
+
+            def kill(self):
+                release.set()
+
+        monkeypatch.setattr(
+            B.shutil, "which", lambda n: None if n == "psql" else "/usr/bin/docker"
+        )
+        monkeypatch.setattr(
+            B.subprocess, "run", lambda *a, **k: SimpleNamespace(returncode=0)
+        )
+        monkeypatch.setattr(B.subprocess, "Popen", lambda cmd, **k: _Proc(cmd))
+        try:
+            with pytest.raises(RuntimeError, match="恢复超时"):
+                B._restore_sql(
+                    "postgresql://u:S3cr3t!pw@h:5432/agent_demo_scratch", dump, False
+                )
+            assert read_started.is_set()
+        finally:
+            release.set()
+
 
 # ==========================================================================
 # REVIEW-1b16fa7..9c2d3c1：scripts/backup_mirror.sh + backup_usb.sh 回归

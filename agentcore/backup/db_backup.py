@@ -1064,21 +1064,37 @@ def _restore_sql(db_url: str, path: Path, dry_run: bool) -> dict:
             daemon=True,
         )
         feeder.start()
+        stdout_parts: list[bytes] = []
+
+        def _read_stdout() -> None:
+            if proc.stdout is not None:
+                stdout_parts.append(proc.stdout.read())
+
+        # stdout 必须并发抽水；否则 psql 卡住但持有 stdout 时，主线程会永远
+        # 阻塞在 read()，后面的 wait(timeout=600) 永远到不了。
+        reader = threading.Thread(target=_read_stdout, daemon=True)
+        reader.start()
         try:
-            stdout = proc.stdout.read() if proc.stdout else b""
-            feeder.join(timeout=30)
             code = proc.wait(timeout=600)
+            feeder.join(timeout=30)
+            reader.join(timeout=30)
+            if reader.is_alive():
+                raise subprocess.TimeoutExpired(cmd, 600)
             err_tail = _stderr_tail(err_fh)
         except subprocess.TimeoutExpired as exc:
             proc.kill()
             proc.wait()
+            reader.join(timeout=5)
             err_tail = _stderr_tail(err_fh)
+            # TimeoutExpired 的字符串包含完整 cmd；容器 restore 路径的 cmd
+            # 带 PGPASSWORD，原样拼进异常会把凭据写进 CLI/cron 日志。
             raise RuntimeError(
-                f"恢复超时（600s）：{exc}；stderr 尾部：{err_tail[:200]}"
+                f"恢复超时（600s）；stderr 尾部：{err_tail[:200]}"
             ) from exc
         finally:
             with contextlib.suppress(OSError, ValueError):
                 proc.stdin.close()
+    stdout = b"".join(stdout_parts)
     if code != 0:
         raise RuntimeError(f"恢复失败：{err_tail[:800]}")
     return {

@@ -3,6 +3,40 @@
 本项目遵循[语义化版本](https://semver.org/lang/zh-CN/)与 [Keep a Changelog](https://keepachangelog.com/zh-CN/) 格式。
 版本号以 `pyproject.toml` 为准（PEP 440：`1.0.3b1` = 1.0.3-beta）。
 
+## [未发布]
+
+自 `1.0.9` 以来的用户可见变更：
+
+### 新增
+
+- **web「定时」标签页**：cron 任务与提醒的图形化管理（名称/频率/内容/路由/trusted），
+  写 `jobs.json` 热加载，保存、启停、删除、试跑均走两段确认 + 审计；trusted 任务到点以 owner
+  的权限身份执行（`permission_identity` 仅在 handler 调用期间生效）。
+- **只读内存/swap 归因**：`system_status` 增加 swap 设备概览与 top swap 进程，
+  `proc_detail` 支持 `sort=rss|swap`；`run_command` 只读运维面增加
+  `pidstat`/`pmap` 专属校验（`-e` 执行面与 rc 文件写面均拒绝）。
+
+### 修复
+
+- **表情/文件不再被判空消息**：纯表情消息此前被判「空消息」直接忽略；机器人自己
+  发出的文件消息（回声）现在按登记簿识别并过滤，不再进 LLM 轮次。
+- **`/cron` 与 `/openclaw` 先剥命令前缀再解析**：带唤醒词前缀（如 `@bot /cron on`）
+  的命令此前解析失败回落列表。
+- **help 菜单重新分组**：superuser-only 命令归入「管理（管理员）」节，普通用户照菜单
+  打不再被拒。
+- **人格首启装配修复**：装配改走 `load_manager()`，支持 `PERSONAS_DIR` 覆盖；播种改为
+  0600 临时文件原子替换，目录不可写时降级不阻断启动。
+- **历史时间边界**：新增 `agent.history_max_age_hours`（默认 72h），超龄原文在预算裁剪前
+  移除；关闭滚动摘要时仍生效，非有限时间戳不再崩轮。
+- **出站语义短段**：空行作为消息边界，纯语义短段最多 6 段逐条发送；重打包保留段落分隔。
+- **恢复演练脚本**：新增 `scripts/drill_restore.py`；容器 restore 超时不再回显密码，
+  URL query 密码打码，stdout 阻塞纳入超时，源库跳过排除大表计数，空表维度与
+  migrate/repair 纳入校验。
+- **定时页试跑**：`/api/cron/run` 补两段确认；once/trusted 提示不再互相短路，
+  一次性任务文案改为“成功投递后停用（不删除）”。
+
+> 上轮评审遗留项（含交叉复核 XM-1~XM-5）的去向见 `BACKLOG.md`，不在此重复展开。
+
 ## [1.0.9] - 2026-11-05
 
 自 `1.0.8` 以来一条线：`REVIEW-6867995..e079b8d` 评审（含第二轮交叉复核）的
@@ -74,30 +108,6 @@ ruff 双绿；pyright 0 errors；`import bot` 冒烟通过；`check_review_docs 
 ruff 双绿；pyright 0 errors；`import bot` 冒烟通过。回归含「engine 只能传
 resolve_session 的返回值」（store 无关）+ PG 侧「cron 键落行 / 写路径拒未解析键」，
 变异复核双向转红。
-## [未发布]
-
-自 `1.0.9` 以来的用户可见变更：
-
-### 新增
-
-- **web「定时」标签页**：cron 任务与提醒的图形化管理（名称/频率/内容/路由/trusted），
-  写 `jobs.json` 热加载，保存走两段确认 + 审计 + 改前备份；trusted 任务到点以 owner
-  的权限身份执行（`permission_identity` 仅在 handler 调用期间生效）。
-- **只读内存/swap 归因**：`system_status` 增加 swap 设备概览与 top swap 进程，
-  `proc_detail` 支持 `sort=rss|swap`；`run_command` 只读运维面增加
-  `pidstat`/`pmap` 专属校验（`-e` 执行面与 rc 文件写面均拒绝）。
-
-### 修复
-
-- **表情/文件不再被判空消息**：纯表情消息此前被判「空消息」直接忽略；机器人自己
-  发出的文件消息（回声）现在按登记簿识别并过滤，不再进 LLM 轮次。
-- **`/cron` 与 `/openclaw` 先剥命令前缀再解析**：带唤醒词前缀（如 `@bot /cron on`）
-  的命令此前解析失败回落列表。
-- **help 菜单重新分组**：superuser-only 命令归入「管理（管理员）」节，普通用户照菜单
-  打不再被拒。
-
-> 上轮评审遗留项（含交叉复核 XM-1~XM-5）的去向见 `BACKLOG.md`，不在此重复展开。
-
 ## [1.0.7] - 2026-11-04
 
 自 `1.0.6` 以来一条线：`REVIEW-a9a28cf..6867995` 评审 **P1 七组**修复

@@ -1742,6 +1742,41 @@ class TestHistoryAgeBoundary:
         assert "八天前的旧话题乙" not in joined
         assert "刚刚的新话题甲" in joined
         assert "刚刚的新话题乙" in joined
+        # 超龄原文必须真正进入滚动摘要，而不是被静默丢弃。
+        _, upto = await memory.get_session_summary(sid)
+        assert upto >= 2
+
+    @pytest.mark.asyncio
+    async def test_summary_disabled_still_applies_age_boundary(self):
+        memory = InMemoryMemoryStore()
+        sid = await memory.resolve_session("u1", None)
+        await self._append(memory, sid, "八天前的旧话题", age_seconds=8 * 86400)
+        await self._append(memory, sid, "刚刚的新话题", age_seconds=5)
+        engine = self._engine(
+            memory,
+            [{"choices": [{"message": {"content": "回复"}}]}],
+            summary_enabled=False,
+            history_max_age_hours=72,
+            history_stale_after=0,
+        )
+        await engine.run({"user_id": "u1"}, "在吗")
+        joined = "\n".join(str(m.get("content") or "") for m in self._messages(engine))
+        assert "八天前的旧话题" not in joined
+        assert "刚刚的新话题" in joined
+
+    @pytest.mark.asyncio
+    async def test_non_finite_ts_does_not_break_turn(self):
+        memory = InMemoryMemoryStore()
+        sid = await memory.resolve_session("u1", None)
+        await self._append(memory, sid, "坏时间戳旧消息", age_seconds=1)
+        memory.messages[sid][-1]["ts"] = float("-inf")
+        engine = self._engine(
+            memory,
+            [{"choices": [{"message": {"content": "回复"}}]}],
+            history_max_age_hours=72,
+            history_stale_after=3600,
+        )
+        assert await engine.run({"user_id": "u1"}, "在吗") == "回复"
 
     @pytest.mark.asyncio
     async def test_zero_disables_age_boundary(self):
@@ -2586,6 +2621,7 @@ class TestImitatedTimePrefixStripped:
             "（x）占位",
             "（11:2）短",
             "（11:20:33）长",
+            "（消息发送于失败，请重试）正文",
             "正文（11:20）后续",
         ):
             assert _strip_imitated_time_prefix(keep) == keep, keep

@@ -82,10 +82,47 @@ class TestMaskUrl:
         url = "postgresql://u@h:5432/db"
         assert drill.mask_url(url) == url
 
+    def test_masks_query_passwords(self):
+        masked = drill.mask_url(
+            "postgresql://u@h:5432/db?password=S3cr3t&sslpassword=T0pSecret&sslmode=require"
+        )
+        assert "S3cr3t" not in masked and "T0pSecret" not in masked
+        assert "password=%2A%2A%2A" in masked
+        assert "sslpassword=%2A%2A%2A" in masked
+        assert "sslmode=require" in masked
+
 
 # --------------------------------------------------------------------------- #
 # 纯函数：行数对比（校验核心）
 # --------------------------------------------------------------------------- #
+
+
+class TestDimFromFormat:
+    def test_vector_dimension(self):
+        assert drill._dim_from_format("vector(2048)") == 2048
+        assert drill._dim_from_format("vector(4)") == 4
+        assert drill._dim_from_format(None) is None
+        assert drill._dim_from_format("text") is None
+
+
+class TestTableCounts:
+    @pytest.mark.asyncio
+    async def test_excluded_tables_are_not_counted(self):
+        class Conn:
+            def __init__(self):
+                self.queries = []
+
+            async def fetch(self, _sql):
+                return [("facts",), ("group_messages_raw",)]
+
+            async def fetchval(self, sql):
+                self.queries.append(sql)
+                return 1
+
+        conn = Conn()
+        counts = await drill.table_counts(conn, exclude={"group_messages_raw"})
+        assert counts == {"facts": 1}
+        assert conn.queries == ['SELECT count(*) FROM "facts"']
 
 
 class TestCompareCounts:
@@ -255,7 +292,9 @@ class _FakeDrillConn:
             return [(i, "fp") for i in args[0]]
         raise AssertionError(f"意外 SQL：{sql}")
 
-    async def fetchval(self, sql):
+    async def fetchval(self, sql, *args):
+        if "format_type" in sql:
+            return "vector(1024)"
         table = sql.split('FROM "')[1].split('"')[0]
         if "count(embedding)" in sql:
             return self.emb_counts.get(table, 0)
@@ -279,11 +318,13 @@ def _patch_happy_path(monkeypatch, tmp_path, *, keep: bool = False):
         "verify_backup",
         lambda p: {"ok": True, "kind": "pg_dump", "checksum": "verified"},
     )
-    monkeypatch.setattr(drill, "_admin_url", lambda: "postgresql://u:p@h:5432/qqagent")
+    monkeypatch.setattr(
+        drill, "_admin_url", lambda: "postgresql://u:S3cr3t!pw@h:5432/qqagent"
+    )
 
     async def fake_create():
         calls["scratched"] += 1
-        return "postgresql://u:p@h:5432/agent_demo_scratch"
+        return "postgresql://u@h:5432/agent_demo_scratch?password=S3cr3t!pw"
 
     monkeypatch.setattr(drill, "_create_scratch", fake_create)
 
@@ -315,6 +356,38 @@ def _patch_happy_path(monkeypatch, tmp_path, *, keep: bool = False):
 
     monkeypatch.setattr(drill, "drop", fake_drop)
     return calls
+
+
+class TestMigrationSelfheal:
+    @pytest.mark.asyncio
+    async def test_runs_migrate_and_repair(self, monkeypatch):
+        import asyncpg
+
+        from agentcore.memory import migrate as migrate_mod
+        from agentcore.memory import schema_repair as repair_mod
+        from agentcore.memory.migrations import latest_version
+
+        calls: list[str] = []
+
+        class Pool:
+            async def close(self):
+                calls.append("close")
+
+        async def create_pool(_url):
+            return Pool()
+
+        async def migrate(_pool, *, dim):
+            calls.append(f"migrate:{dim}")
+            return SimpleNamespace(current=latest_version())
+
+        async def repair(_pool, *, dim, allow_destructive):
+            calls.append(f"repair:{dim}:{allow_destructive}")
+
+        monkeypatch.setattr(asyncpg, "create_pool", create_pool)
+        monkeypatch.setattr(migrate_mod, "migrate", migrate)
+        monkeypatch.setattr(repair_mod, "repair_schema", repair)
+        assert await drill.check_migration_selfheal("unused", 2048) == []
+        assert calls == ["migrate:2048", "repair:2048:False", "close"]
 
 
 class TestRunFlow:
@@ -360,7 +433,8 @@ class TestRunFlow:
         monkeypatch.setattr(asyncpg, "connect", failing_connect)
         code = await drill.run(_args())
         assert code == 1
-        out = capsys.readouterr().out + capsys.readouterr().err
+        cap = capsys.readouterr()
+        out = cap.out + cap.err
         assert "临时库" in out and "drop --yes" in out
         assert calls["dropped"] == 0, "留现场：不得清场"
 
@@ -389,12 +463,14 @@ class TestRunFlow:
         assert dropped == [], "失败必须保留现场，不得删库"
 
     @pytest.mark.asyncio
-    async def test_success_drops_scratch(self, monkeypatch, tmp_path):
+    async def test_success_drops_scratch(self, monkeypatch, tmp_path, capsys):
         calls = _patch_happy_path(monkeypatch, tmp_path)
         code = await drill.run(_args())
         assert code == 0
         assert calls["restored"] == 1 and calls["healed"] == 1
         assert calls["dropped"] == 1, "成功必须清场"
+        cap = capsys.readouterr()
+        assert "S3cr3t!pw" not in cap.out + cap.err
 
     @pytest.mark.asyncio
     async def test_keep_scratch_skips_drop(self, monkeypatch, tmp_path):
@@ -402,6 +478,54 @@ class TestRunFlow:
         code = await drill.run(_args(keep_scratch=True))
         assert code == 0
         assert calls["dropped"] == 0
+
+    @pytest.mark.asyncio
+    async def test_scratch_connect_failure_keeps_hint(
+        self, monkeypatch, tmp_path, capsys
+    ):
+        _patch_happy_path(monkeypatch, tmp_path)
+        import asyncpg
+
+        src = _FakeDrillConn({"facts": 1})
+
+        async def connect(url):
+            if "scratch" in url:
+                raise OSError("scratch unavailable")
+            return src
+
+        monkeypatch.setattr(asyncpg, "connect", connect)
+        assert await drill.run(_args()) == 1
+        cap = capsys.readouterr()
+        out = cap.out + cap.err
+        assert "drop --yes" in out
+
+    @pytest.mark.asyncio
+    async def test_encrypted_file_rejected_before_scratch(self, monkeypatch, tmp_path):
+        backup = tmp_path / "x.sql.gz.age"
+        backup.write_bytes(b"age")
+        monkeypatch.setattr(
+            drill,
+            "verify_backup",
+            lambda p: {"ok": True, "kind": "pg_dump_encrypted", "checksum": "verified"},
+        )
+        created = []
+
+        async def no_create():
+            created.append(1)
+            return "unused"
+
+        monkeypatch.setattr(drill, "_create_scratch", no_create)
+        assert await drill.run(_args(file=str(backup))) == 1
+        assert created == []
+
+    def test_nan_drift_rejected_by_cli(self, monkeypatch):
+        import sys
+
+        monkeypatch.setattr(drill, "load_dotenv", lambda *_a, **_k: None)
+        monkeypatch.setattr(sys, "argv", ["drill_restore.py", "--max-drift-pct", "nan"])
+        with pytest.raises(SystemExit) as ei:
+            drill.main()
+        assert ei.value.code == 2
 
     @pytest.mark.asyncio
     async def test_missing_backup_file_returns_2(self, monkeypatch, tmp_path):
@@ -444,6 +568,7 @@ async def test_sample_and_vector_sql_on_real_pg():
 
         non_null, total, dims = await drill.vector_health(conn, "drill_probe")
         assert (non_null, total, dims) == (12, 12, {4})
+        assert await drill.embedding_format(conn, "drill_probe") == "vector(4)"
 
         fp = await drill.vector_fingerprints(conn, "drill_probe", [7, 18])
         expect = await conn.fetchval("SELECT md5('[1,2,3,4]'::vector::text)")
@@ -470,8 +595,8 @@ async def test_sample_and_vector_sql_on_real_pg():
 # 5. restore 失败路径也调用 drop(True)（不留现场）
 #    → test_restore_failure_keeps_scratch 红
 # 6. sample_ids 的等距偏移从 1 开始（丢掉首行）
-#    → test_offsets_first_last / test_n_clamped_to_total 红（offsets == [0,33,66,99]）
+#    → test_uniform_offsets_include_ends 红（offsets == [0,33,66,99]）
 # 7. run() 的 verify ok 判断整段移除（失败备份也继续建库）
 #    → test_verify_failure_stops_before_scratch 红（scratched != []）
 #
-# 每条均为 2026-11-13 主代理实跑记录（改坏 → 红 → 还原 → 23 passed）。
+# 每条均为 2026-11-13 主代理实跑记录；2026-12-01 修复批增补用例后的数量见 FIX-3a3ce4a..af76a6f.md。

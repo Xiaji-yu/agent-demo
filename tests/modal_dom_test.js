@@ -188,6 +188,7 @@ function check(name, cond) {
     cbT.checked = false;
     cronTrustedChanged(true); // 取消 trusted
     check("8e 取消 trusted 恢复 enabled 可编辑", cbE.disabled === false);
+    check("8f 取消 trusted 不激活原先停用的任务", cbE.checked === false);
   } else {
     check("8x cronTrustedChanged 可提取", false);
   }
