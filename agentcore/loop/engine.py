@@ -311,7 +311,7 @@ def _estimate_tokens(text: str) -> int:
 
 # 历史时间前缀的 token 津贴（M10，见 _message_tokens）：取跨日最长形态
 # 「（此消息发送于 12-31 23:59，999 天前）」一次性算清，避免每条消息现算。
-_HISTORY_PREFIX_TOKENS = _estimate_tokens("（此消息发送于 12-31 23:59，999 天前）")
+_HISTORY_PREFIX_TOKENS = _estimate_tokens("（此消息发送于 2025-12-31 23:59，999 天前）")
 
 
 def _humanize_gap(seconds: float) -> str:
@@ -503,7 +503,7 @@ def _history_time_prefix(ts: object) -> str:
 # （以 `-` 续接，不匹配）与「（x）」这类非时间括号。
 _TIME = r"\d{1,2}[:：]\d{2}"
 _LEADING_TIME_PREFIX_RE = re.compile(
-    rf"^\s*(?:[（(](?:此)?消息发送于[^）)]*[）)]"
+    rf"^\s*(?:[（(](?:此)?消息发送于[^）)]*\d{{1,2}}[:：]\d{{2}}[^）)]*[）)]"
     rf"|[（(]{_TIME}[）)]"
     rf"|[（(]\d{{1,2}}-\d{{1,2}} {_TIME}[）)]"
     rf"|[（(]\d{{4}}-\d{{1,2}}-\d{{1,2}} {_TIME}[）)])"
@@ -1066,9 +1066,11 @@ class AgentEngine:
             if not ts:
                 continue
             try:
-                timestamps.append(float(ts))
+                value = float(ts)
             except (TypeError, ValueError):
                 continue
+            if math.isfinite(value):
+                timestamps.append(value)
         if not timestamps:
             return ""  # 存储未提供 ts：按无时间信息处理，不猜
         # 跨时钟源口径（L7，REVIEW-a0a6bb4..6745556）：ts 取各后端自身时钟
@@ -1264,7 +1266,15 @@ class AgentEngine:
             history, _ = _trim_history_to_budget(history, self.history_token_budget)
             history = _sanitize_history(history)
         else:
-            history = _sanitize_history(await self.memory.get_history(session_id))
+            # 摘要开关只关闭摘要，不应同时关闭历史时间边界；get_history 无 ts，
+            # 因此走 window 取时间戳，仅按年龄裁剪、不做 token 预算裁剪。
+            history = _sanitize_history(
+                await self.memory.get_history_window(
+                    session_id, limit=self.summary_fetch_limit
+                )
+            )
+            history, _ = _trim_history_by_age(history, self.history_max_age_seconds)
+            history = _sanitize_history(history)
         timeline_block = self._stale_history_block(history)
         history = _drop_empty_turns(history)
         history = _project_history(history)
@@ -1389,7 +1399,15 @@ class AgentEngine:
                 session_id, history, context=context
             )
         else:
-            history = _sanitize_history(await self.memory.get_history(session_id))
+            # 摘要开关只关闭摘要，不应同时关闭历史时间边界；get_history 无 ts，
+            # 因此走 window 取时间戳，仅按年龄裁剪、不做 token 预算裁剪。
+            history = _sanitize_history(
+                await self.memory.get_history_window(
+                    session_id, limit=self.summary_fetch_limit
+                )
+            )
+            history, _ = _trim_history_by_age(history, self.history_max_age_seconds)
+            history = _sanitize_history(history)
             summary_block = ""
         # 时间维度：历史最后一条距今过久时注入「对话时间线」警示
         # （必须在 _project_history 之前——它会把内部 ts 剥掉）

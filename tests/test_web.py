@@ -4043,10 +4043,11 @@ class TestCronAPI:
         assert r.status_code == 422
 
     def test_save_challenge_binds_value(self, monkeypatch):
-        """L4：preview(A)+save(B) 换值攻击——确认框显示的值必须=实际写入的值。"""
+        """L4：fresh nonce 的 preview(A)+save(B) 必须因绑定不符被拒。"""
         c = self._client(monkeypatch)
-        d, _ = self._save(c, self._payload())
-        # 用 A 的 challenge 写 B 的 payload（改 name 与 cron）
+        pv = c.post(f"{web.PREFIX}/api/cron/preview", json=self._payload())
+        assert pv.status_code == 200, pv.text
+        d = pv.json()
         swapped = self._payload(name="改过的名")
         r = c.post(
             f"{web.PREFIX}/api/cron/save",
@@ -4057,7 +4058,7 @@ class TestCronAPI:
             },
         )
         assert r.status_code == 400
-        assert c.get(f"{web.PREFIX}/api/cron").json()["jobs"][0]["name"] != "改过的名"
+        assert c.get(f"{web.PREFIX}/api/cron").json()["jobs"] == []
 
     def test_trusted_requires_superuser_owner(self, monkeypatch):
         c = self._client(monkeypatch)
@@ -4165,3 +4166,36 @@ class TestCronAPI:
         )
         assert r_swap.status_code == 400
         assert c.get(f"{web.PREFIX}/api/cron").json()["jobs"][0]["enabled"] is True
+
+    def test_run_requires_challenge_and_calls_runner(self, monkeypatch):
+        from plugins.qq_agent_adapter import cron_web
+
+        c = self._client(monkeypatch)
+        _, saved = self._save(c, self._payload())
+        jid = saved.json()["id"]
+        calls: list[str] = []
+
+        def fake_run(job_id):
+            calls.append(job_id)
+            return "试跑已发起"
+
+        monkeypatch.setattr(cron_web, "run_agent_turn", fake_run)
+        blocked = c.post(f"{web.PREFIX}/api/cron/run", json={"id": jid})
+        assert blocked.status_code == 400
+        assert calls == []
+
+        pv = c.post(
+            f"{web.PREFIX}/api/cron/preview",
+            json={"action": "run", "kind": "agent_turn", "id": jid},
+        )
+        assert pv.status_code == 200, pv.text
+        ok = c.post(
+            f"{web.PREFIX}/api/cron/run",
+            json={
+                "id": jid,
+                "confirm_nonce": pv.json()["confirm_nonce"],
+                "confirm_token": pv.json()["confirm_token"],
+            },
+        )
+        assert ok.status_code == 200, ok.text
+        assert calls == [jid]

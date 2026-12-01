@@ -729,17 +729,29 @@ def _pidstat_ok(args: list[str]) -> tuple[bool, str]:
         "--human",
         "--version",
     }
-    for a in args:
+    value_flags = {"-U", "-T", "-C", "-G", "-p", "--dec"}
+    i = 0
+    while i < len(args):
+        a = args[i]
         if a == "-e":
             return False, ("pidstat 的 -e 会执行任意程序（-e <程序> <参数>），已拒绝")
+        if a in value_flags:
+            if i + 1 >= len(args) or args[i + 1].startswith("-"):
+                return False, f"pidstat 选项缺少取值：{a!r}"
+            i += 2
+            continue
+        if a.startswith("--dec="):
+            i += 1
+            continue
         if a.startswith("-"):
-            key = a.split("=", 1)[0]
-            if key in allowed:
+            if a in allowed:
+                i += 1
                 continue
             return False, f"pidstat 不允许该选项：{a!r}"
-        # 位置参数：interval 或 interval,count——ASCII 数字（全角 isdigit 坑）
-        if not all(p.isascii() and p.isdigit() for p in a.split(",") if p != ""):
+        # 位置参数：interval 或 interval,count——严格 ASCII 数字，拒空段。
+        if not re.fullmatch(r"[0-9]+(?:,[0-9]+)?", a):
             return False, f"pidstat 位置参数仅接受采样间隔/次数（数字）：{a!r}"
+        i += 1
     return True, ""
 
 
@@ -769,7 +781,12 @@ def _systemd_cgtop_ok(args: list[str]) -> tuple[bool, str]:
     if "-b" not in args and "--batch" not in args:
         return False, "systemd-cgtop 必须加 -b（非交互批量模式）"
     for a in args:
-        if a == "-M" or a.split("=", 1)[0] == "--machine":
+        key = a.split("=", 1)[0]
+        if (
+            a == "-M"
+            or (a.startswith("-") and not a.startswith("--") and "M" in a[1:])
+            or key.startswith("--mach")
+        ):
             return False, "systemd-cgtop 不接受 --machine/-M（只看本机 cgroup）"
         if not a.startswith("-") and not (a.isascii() and a.isdigit()):
             return False, f"systemd-cgtop 不接受位置参数：{a!r}"

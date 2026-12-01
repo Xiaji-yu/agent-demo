@@ -5,8 +5,8 @@
 ``send_private_forward_msg``）把 N 段合成**一条**消息（群视角是一个「聊天记录」
 卡片），发言次数从 N 降到 1，且文本仍可选中/复制/搜索——比"渲染成图片"划算得多。
 
-阈值分层（环境变量可覆盖）
---------------------------
+阈值分层（长度阈值由环境变量覆盖；纯语义短段上限固定为 6）
+----------------------------------------------------------------
 - 总字数 ``> AGENT_REPLY_FORWARD_MAX``（默认 **1500**）→ **直接发 md 文件**
   （私聊走 file_sender，群聊走 ``upload_group_file``）。超长内容发文件比刷屏或超大卡片都合适；
   发文件失败会降级回下面的文本分层，不让用户什么都收不到
@@ -743,7 +743,8 @@ def _repack_chunks(chunks: list[str], limit: int) -> list[str]:
     for index in range(limit):
         lo = index * total // limit
         hi = (index + 1) * total // limit
-        merged = "".join(chunks[lo:hi])
+        # 空行预切分已去掉段间分隔符；重打包必须补回换行，否则段落/列表项粘连。
+        merged = "\n".join(chunks[lo:hi])
         if merged:
             out.append(merged)
     return out or chunks
@@ -783,7 +784,8 @@ async def deliver_reply(
       （长内容发文件比刷屏或超大卡片更合适；私聊走 file_sender，群聊走 upload_group_file。
       发文件**确定失败**才降级到下面的文本路径，不让用户什么都收不到）
     - 段数 ``<= AGENT_REPLY_MERGE_SEGMENTS``（默认 3）→ **逐条发送**（每段约 SINGLE_MAX 字）
-    - 段数 ``> 3`` 且 ``<= AGENT_REPLY_FORWARD_MAX_NODES`` → **合并转发成一张卡片**
+    - **纯语义短段例外**：空行分隔、无硬切且段数 ``<= 6`` → 仍逐条发送（固定上限，非 env）
+    - 非纯语义短段且段数 ``> AGENT_REPLY_MERGE_SEGMENTS``、``<= AGENT_REPLY_FORWARD_MAX_NODES`` → **合并转发成一张卡片**
     - 段数 ``> 节点上限`` → 先**重打包**到至多节点上限段（M4），再按上面两条走，
       因此一条回复最多产生 ``节点上限`` 条消息，不会退化成几十条连发
 

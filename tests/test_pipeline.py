@@ -182,6 +182,17 @@ class TestBuildPayloadText:
         assert "[文件：memorandum.txt]" in p["user_text"]
         assert p["text"] != "（用户没有输入文字内容）"
 
+    @pytest.mark.asyncio
+    async def test_file_placeholder_prefers_name_over_internal_cache(self):
+        """L7：展示名与回声匹配名同源，name 优先于协议端内部 file 缓存名。"""
+        p = await build_payload(
+            _Ev([_Seg("file", {"name": "备忘录.txt", "file": "XYZ_abc.txt"})]),
+            "u1",
+            None,
+        )
+        assert "[文件：备忘录.txt]" in p["user_text"]
+        assert "XYZ_abc.txt" not in p["user_text"]
+
 
 # ---------- 裸唤醒（空 ping）识别 ----------
 class TestBarePingOnly:

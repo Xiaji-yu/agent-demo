@@ -15,6 +15,8 @@
 from __future__ import annotations
 
 import builtins
+import contextlib
+import json
 import logging
 import os
 import re
@@ -34,6 +36,7 @@ TEMPLATES_DIR = Path(__file__).resolve().parent
 DEFAULT_PERSONAS_DIR = Path("data/personas")
 
 _NAME_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+_TOMBSTONE_NAME = ".deleted.json"
 
 # 落盘上限：body 每轮进 system prompt（engine._load_persona_text 只取 body），
 # 无上限会把 token 预算撑爆；description 只用于 /persona list 展示，宽松封顶。
@@ -97,6 +100,56 @@ def _split_frontmatter(text: str) -> tuple[dict | None, str]:
         return None, text
     body = "\n".join(lines[end + 1 :]).strip()
     return (meta if isinstance(meta, dict) else {}), body
+
+
+def _runtime_persona_dir() -> Path:
+    """运行时权威目录：env 覆盖优先，否则使用默认 data/personas。"""
+    env_dir = (os.getenv("PERSONAS_DIR") or "").strip()
+    return Path(env_dir) if env_dir else DEFAULT_PERSONAS_DIR
+
+
+def _read_tombstones(runtime_dir: Path) -> set[str]:
+    try:
+        data = json.loads((runtime_dir / _TOMBSTONE_NAME).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return set()
+    except (OSError, ValueError):
+        logger.warning("personas tombstone 读取失败：%s", runtime_dir, exc_info=True)
+        return set()
+    if not isinstance(data, list):
+        return set()
+    return {str(x) for x in data if isinstance(x, str)}
+
+
+def _write_tombstones(runtime_dir: Path, names: set[str]) -> None:
+    import tempfile
+
+    runtime_dir.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=runtime_dir, prefix=".deleted.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(sorted(names), f, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, runtime_dir / _TOMBSTONE_NAME)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
+
+
+def _add_tombstone(runtime_dir: Path, filename: str) -> None:
+    names = _read_tombstones(runtime_dir)
+    names.add(filename)
+    _write_tombstones(runtime_dir, names)
+
+
+def _discard_tombstone(runtime_dir: Path, filename: str) -> None:
+    names = _read_tombstones(runtime_dir)
+    if filename in names:
+        names.remove(filename)
+        _write_tombstones(runtime_dir, names)
 
 
 class PersonaManager:
@@ -242,6 +295,7 @@ class PersonaManager:
             os.replace(tmp, self.dir / f"{name}.md")
         finally:
             tmp.unlink(missing_ok=True)
+        _discard_tombstone(self.dir, f"{name}.md")
         self.refresh()
         persona = self.get(name)
         if persona is None:  # refresh 后仍读不到 = 落盘没成功，别让调用方以为写好了
@@ -256,27 +310,45 @@ class PersonaManager:
         path = self.dir / f"{name}.md"
         if not path.is_file():
             return False
-        path.unlink()
+        _add_tombstone(self.dir, path.name)
+        try:
+            path.unlink()
+        except OSError:
+            _discard_tombstone(self.dir, path.name)
+            raise
         self.refresh()
         return True
 
 
 def _seed_runtime_dir(runtime_dir: Path) -> list[str]:
-    """首启播种：权威目录没有任何 md 时，把包内模板复制过去（出厂人格）。
+    """首启播种：按文件补齐包内出厂模板。
 
-    只在「权威目录空」时触发——用户删除全部人格后重启会重新播种（出厂重置
-    语义）；删除单个不影响其余。返回播种的文件名列表。
+    逐文件补缺（幂等）；删除某个出厂人格后重启会被补回，这是当前明确语义。
+    临时文件创建即为 0600，写完原子替换，避免 0644 窗口与半截目标文件。
     """
-    import shutil
+    import tempfile
 
     runtime_dir.mkdir(parents=True, exist_ok=True)
+    deleted = _read_tombstones(runtime_dir)
     copied: list[str] = []
     for md in sorted(TEMPLATES_DIR.glob("*.md")):
         target = runtime_dir / md.name
-        if target.exists():
+        if target.exists() or md.name in deleted:
             continue
-        shutil.copy2(md, target)
-        os.chmod(target, 0o600)
+        fd, tmp_name = tempfile.mkstemp(
+            dir=runtime_dir, prefix=f".{md.name}.", suffix=".tmp"
+        )
+        try:
+            with os.fdopen(fd, "wb") as dst:
+                dst.write(md.read_bytes())
+                dst.flush()
+                os.fsync(dst.fileno())
+            os.chmod(tmp_name, 0o600)
+            os.replace(tmp_name, target)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp_name)
+            raise
         copied.append(md.name)
     if copied:
         logger.info("personas 播种：%s（出厂模板 → %s）", copied, runtime_dir)
@@ -284,7 +356,10 @@ def _seed_runtime_dir(runtime_dir: Path) -> list[str]:
 
 
 def load_manager() -> PersonaManager:
-    # 首启播种：运行时权威目录（data/personas）没有任何人格时，把包内出厂
-    # 模板复制过去（幂等——只在其为空时触发）
-    _seed_runtime_dir(DEFAULT_PERSONAS_DIR)
+    runtime_dir = _runtime_persona_dir()
+    try:
+        _seed_runtime_dir(runtime_dir)
+    except OSError:
+        # 人格是增益，不是启动硬依赖；目录不可写/只读/磁盘满时响亮降级。
+        logger.exception("personas 播种失败，继续以空/现有人格装配：%s", runtime_dir)
     return PersonaManager()

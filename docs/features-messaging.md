@@ -240,8 +240,9 @@ AGENT_GROUP_CONTEXT_TTL=900    # 内存保留秒数
   只在词/代码/URL/标点处断开，保留行内缩进与空行
 - **空行 = 语义边界（2026-11-17 起）**：LLM 用空行分出的段落是「一条消息一个语义单元」，
   各自独立成条、**不跨段拼装**（此前两段 40 字的话会被贪心拼成一条 82 字的大块，
-  「逐条发送」的语义被切断）。``` 围栏内的空行**不是**边界——代码块不能被拦腰切成
-  两条消息。人格 `yun` 的「每条 20–50 字、按语义逐条发送」就依赖这条机制
+  「逐条发送」的语义被切断）。``` 围栏内的空行**不是**消息边界；但超过
+  `AGENT_REPLY_SINGLE_MAX` 的长代码块仍会按长度切分。人格 `yun` 的「每条 20–50 字、
+  按语义逐条发送」依赖这条机制；纯语义短段上限固定为 6，不是 env 配置
 - **一条回复最多产生 `AGENT_REPLY_FORWARD_MAX_NODES` 条消息**：`split_message` 遇到长段会先
   flush 再硬切，段数可达 `ceil(字数/100)` 的约 2.9 倍（实测 1456 字 → 42 段）；超过节点上限时
   先重打包，避免退化成几十条连发
@@ -257,7 +258,8 @@ AGENT_GROUP_CONTEXT_TTL=900    # 内存保留秒数
   **一律不重发**，投递模式记为 `forward-unconfirmed` 并打 ERROR 日志——宁可少发一次，
   也不要让用户收到两张一样的聊天记录卡片
 - **投递结果落盘**：`Sink` 的三态（`sent` / `failed` / `uncertain`）逐行追加到 JSONL 日志
-  （`AGENT_OUTBOX_FILE`，默认 `data/state/outbox.jsonl`，超 500 行从头截断保最新）。
+  （`AGENT_OUTBOX_FILE`，默认 `data/state/outbox.jsonl`，recent 账本超 500 行保留最新窗口；
+  uncertain 单独写入 `outbox.jsonl.uncertain`，通知成功后才销账，不受 recent 上限影响）。
   **只记目标、结果与 `ref`，不记消息正文**（对齐日志脱敏纪律）。进程重启后由
   `plugins/qq_agent_adapter/outbox_notice.py` 把「悬空投递」清单私聊通知 SUPERUSERS——
   **只做告知，绝不做重发**（重发 = 用户收两遍）。定时提醒/推送/jobs.json 传的 `ref`

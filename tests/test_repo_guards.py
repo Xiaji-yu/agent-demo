@@ -441,8 +441,8 @@ class TestQQNumberRedaction:
 
     PLACEHOLDER_NUMBERS = {"123456789"}
     _CTX_RE = re.compile(
-        r"(?:group|private)\s*[:=]\s*[\"']?[1-9][0-9]{4,10}"
-        r"|(?:群|私聊|QQ|qq)\s*[号码]?\s*[：:、\s]\s*[1-9][0-9]{4,10}",
+        r"(?:group|private)\s*[:=]\s*[\"'`]?[1-9][0-9]{4,10}"
+        r"|(?:群|私聊|QQ|qq)\s*[号码]?\s*[：:、\s]\s*[\"'`]?[1-9][0-9]{4,10}",
     )
 
     @classmethod
@@ -458,11 +458,12 @@ class TestQQNumberRedaction:
         p = tmp_path / "a.md"
         p.write_text(
             '发到群 1081646667，to: "group:1081646667"，'
-            "严禁向私聊（private:815833475）发送，QQ:815833475",
+            "严禁向私聊（private:815833475）发送，QQ:815833475，"
+            "群 `1081646667`",
             encoding="utf-8",
         )
         hits = self._hits(p.read_text(encoding="utf-8"))
-        assert len(hits) == 4, hits  # 四种形态全要抓住
+        assert len(hits) == 5, hits  # 五种形态全要抓住
 
     def test_detector_passes_placeholder_and_contextfree(self, tmp_path: Path):
         p = tmp_path / "a.md"

@@ -261,9 +261,7 @@ def _ip_allowed(host: str) -> bool:
 
 
 # ---------- 待决定区（P4） ----------
-# outbox 悬空投递扫多深、列几条：扫太深会把早已认账的旧账翻出来（MAX_LINES=500），
-# 列太多面板就没了重点。取「扫 200 行、列 10 条」。
-_PENDING_OUTBOX_SCAN = 200
+# 面板只列最近 10 条悬空投递；完整账目由独立 uncertain 账本保留。
 _PENDING_OUTBOX_MAX = 10
 # 待处理一次性 job 最多列几条（jobs.json 手写，条数天然不多）
 _PENDING_JOBS_MAX = 10
@@ -308,12 +306,7 @@ def _pending_decisions() -> dict:
     try:
         from agentcore import outbox
 
-        scan = outbox.recent(_PENDING_OUTBOX_SCAN)
-        uncertain = [
-            _public_outbox_entry(e)
-            for e in scan
-            if e.get("outcome") == outbox.OUTCOME_UNCERTAIN
-        ]
+        uncertain = [_public_outbox_entry(e) for e in outbox.peek_uncertain()]
         out["outbox_uncertain"] = uncertain[-_PENDING_OUTBOX_MAX:]
     except Exception as e:
         out["outbox_uncertain"] = []
@@ -4541,9 +4534,27 @@ function cronTrustedChanged(user) {
   // 表单初始化调用不带参：编辑既有 trusted+enabled 任务时如实显示其状态。
   const e = document.getElementById("crEnabled");
   if (user && e && t) {
-    e.checked = !t.checked;
+    // 勾选 trusted 必须取消启用；取消 trusted 只恢复可编辑，不能把原先
+    // 停用的任务悄悄激活。
+    if (t.checked) e.checked = false;
     e.disabled = t.checked;
   }
+}
+
+function cronKindChanged() {
+  const kind = document.getElementById("crKind");
+  const reminder = kind && kind.value === "reminder";
+  const t = document.getElementById("crTrusted");
+  const e = document.getElementById("crEnabled");
+  if (t) {
+    t.disabled = !!reminder;
+    if (reminder) t.checked = false;
+  }
+  if (e) {
+    e.disabled = !!reminder;
+    if (reminder) e.checked = true;
+  }
+  cronTrustedChanged();
 }
 
 function cronFormBody(f) {
@@ -4561,7 +4572,7 @@ function cronFormBody(f) {
   const sep = target.indexOf(":");
   const tk = sep > 0 ? target.slice(0, sep) : "private";
   const tid = sep > 0 ? target.slice(sep + 1) : "";
-  return field("任务类型", '<select id="crKind" class="mfield__sel">' + kindOpts + "</select>") +
+  return field("任务类型", '<select id="crKind" class="mfield__sel" onchange="cronKindChanged()">' + kindOpts + "</select>") +
     field("任务名称", '<input id="crName" class="mfield__input" maxlength="40" value="' +
       esc(f.name || "") + '">') +
     field("频率", '<select id="crFreq" class="mfield__sel" onchange="cronFreqChanged()">' +
@@ -4641,6 +4652,7 @@ function openCronForm(id) {
   cronCurrentId = f.id;
   cronCurrentDelete = !!f.delete_after_run;
   openModal(id ? "编辑定时任务" : "新建定时任务", cronFormBody(f), cronSubmit);
+  cronKindChanged();
   cronFreqChanged();
   // 回填 trusted + 启用：cronFreqChanged 会按 trusted 收起 owner，这里恢复
   // 编辑态的启用勾选，避免「本来是启用任务，打开编辑框就被偷偷改成停用」。
@@ -4752,7 +4764,20 @@ async function cronToggle(id, enabled) {
 }
 
 async function cronRun(id) {
-  const r = await doPost("api/cron/run", { id: id });
+  const ok = await confirmDialog("确认试跑",
+    '<div class="mfield"><span class="mfield__label">' + esc(id) + "</span>" +
+    '<div class="mfield__hint">试跑会真实执行引擎/工具并投递结果，once 任务成功后会被停用。</div></div>',
+    "确认试跑");
+  if (!ok) return;
+  const pv = await doPost("api/cron/preview", { action: "run", kind: "agent_turn", id: id });
+  if (pv.status !== 200) {
+    toast("失败：" + (pv.data.detail || JSON.stringify(pv.data)), "err");
+    return;
+  }
+  const r = await doPost("api/cron/run", {
+    id: id,
+    confirm_token: pv.data.confirm_token, confirm_nonce: pv.data.confirm_nonce,
+  });
   if (r.status !== 200) {
     toast("失败：" + (r.data.detail || JSON.stringify(r.data)), "err");
     return;
@@ -5821,11 +5846,11 @@ def _mount_cron_write_routes(app, _auth) -> None:
         # 页面即可直达。preview 按 action 分流：save 用完整表单 normalize；
         # toggle/delete 只绑「操作对象 + 目标值」，防确认框与实际写入不一致。
         action = str(raw.get("action") or "save")
-        if action in ("toggle", "delete"):
+        if action in ("toggle", "delete", "run"):
             kind = str(raw.get("kind") or "agent_turn")
             jid = str(raw.get("id") or "")
             enabled = bool(raw.get("enabled"))
-            if action == "toggle" and kind != "agent_turn":
+            if action in ("toggle", "run") and kind != "agent_turn":
                 raise HTTPException(
                     status_code=400, detail="reminder_toggle_unsupported"
                 )
@@ -5854,7 +5879,7 @@ def _mount_cron_write_routes(app, _auth) -> None:
                         "enabled": enabled,
                         "summary": ("启用" if enabled else "停用")
                         if action == "toggle"
-                        else "删除",
+                        else ("试跑（真实执行）" if action == "run" else "删除"),
                         "delete_after_run": False,
                     },
                 }
@@ -5913,10 +5938,23 @@ def _mount_cron_write_routes(app, _auth) -> None:
             else:
                 target = cron_web.save_agent_turn(item)
         except cron_web.CronWebError as e:
+            _record(
+                "cron_web_save_failed",
+                job_kind=item["kind"],
+                id=item.get("id") or "",
+                reason=str(e),
+            )
             raise HTTPException(status_code=409, detail=str(e)) from e
         except Exception as e:
-            # L1：JobsError（写后重读校验失败已自动回滚）等底层异常转 409，
-            # 不再裸 500——数据面已被 save() 的回滚兜住，这里只补可读文案。
+            # add 成功、cancel 失败等路径可能已有部分写入：必须留服务端日志
+            # 与失败审计，不能只把异常文本回给浏览器。
+            logger.exception("cron save failed")
+            _record(
+                "cron_web_save_failed",
+                job_kind=item["kind"],
+                id=item.get("id") or "",
+                reason=type(e).__name__,
+            )
             raise HTTPException(
                 status_code=409, detail=f"{type(e).__name__}: {e}"
             ) from e
@@ -5998,6 +6036,19 @@ def _mount_cron_write_routes(app, _auth) -> None:
     async def _cron_run(request: Request) -> JSONResponse:
         raw = await _read_json(request)
         jid = str(raw.get("id") or "")
+        err = _consume_confirm(
+            str(raw.get("confirm_nonce") or ""),
+            str(raw.get("confirm_token") or ""),
+            "cron_run",
+            json.dumps(
+                {"action": "run", "kind": "agent_turn", "id": jid, "enabled": False},
+                ensure_ascii=False,
+                sort_keys=True,
+                default=str,
+            ),
+        )
+        if err:
+            raise HTTPException(status_code=400, detail=err)
         try:
             msg = cron_web.run_agent_turn(jid)
         except cron_web.CronWebError as e:

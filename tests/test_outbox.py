@@ -79,16 +79,14 @@ def _isolate_outbox(monkeypatch, tmp_path):
 
 class TestJournal:
     def test_record_and_recent_roundtrip(self):
-        outbox.record(
-            "private:10000", outbox.OUTCOME_UNCERTAIN, ref="r-1", detail="TimeoutError"
-        )
+        outbox.record("private:10000", outbox.OUTCOME_SENT, ref="r-1", detail="")
         rows = outbox.recent(10)
         assert len(rows) == 1
         row = rows[0]
         assert row["target"] == "private:10000"
-        assert row["outcome"] == "uncertain"
+        assert row["outcome"] == "sent"
         assert row["ref"] == "r-1"
-        assert row["detail"] == "TimeoutError"
+        assert row["detail"] == ""
         assert isinstance(row["ts"], float)
 
     def test_recent_non_positive_returns_empty(self):
@@ -146,9 +144,8 @@ class TestJournal:
             outbox.record("private:1", outbox.OUTCOME_SENT, ref=f"r{i}")
         rows = outbox.recent(100)
         refs = [e["ref"] for e in rows]
-        assert "u-old-1" in refs and "u-old-2" in refs, "uncertain 行被截断蒸发"
-        assert refs[-3:] == ["r3", "r4", "r5"], "已了结旧账仍按上限截断"
-        # peek 仍认领得到这两条（蒸发即两阶段链断）
+        assert refs == ["r3", "r4", "r5"], "recent 只保留有界已了结账"
+        # uncertain 独立账本不受 recent 截断影响。
         pending = outbox.peek_uncertain()
         assert sorted(e["ref"] for e in pending) == ["u-old-1", "u-old-2"]
 
@@ -164,6 +161,37 @@ class TestJournal:
         rows = outbox.recent(100)
         assert [e["ref"] for e in rows] == ["r2", "r3"]
 
+    def test_uncertain_uses_separate_journal(self, monkeypatch):
+        def unexpected_truncate(_path):
+            pytest.fail("uncertain 不应写入或截断 recent 账本")
+
+        monkeypatch.setattr(outbox, "_truncate", unexpected_truncate)
+        outbox.record("private:1", outbox.OUTCOME_UNCERTAIN, ref="u1")
+        assert outbox.recent(10) == []
+        assert outbox.uncertain_path().is_file()
+        assert [e["ref"] for e in outbox.peek_uncertain()] == ["u1"]
+
+    def test_legacy_uncertain_is_migrated(self):
+        path = outbox.journal_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            '{"ts":1,"target":"private:1","outcome":"uncertain","ref":"old","detail":""}\n'
+            '{"ts":2,"target":"private:1","outcome":"sent","ref":"s1","detail":""}\n',
+            encoding="utf-8",
+        )
+        outbox.record("private:1", outbox.OUTCOME_SENT, ref="s2")
+        assert [e["ref"] for e in outbox.peek_uncertain()] == ["old"]
+        assert [e["ref"] for e in outbox.recent(10)] == ["s1", "s2"]
+
+    def test_recent_bound_does_not_drop_uncertain(self, monkeypatch):
+        monkeypatch.setattr(outbox, "MAX_LINES", 3)
+        for i in range(10):
+            outbox.record("private:1", outbox.OUTCOME_UNCERTAIN, ref=f"u{i}")
+        for i in range(6):
+            outbox.record("private:1", outbox.OUTCOME_SENT, ref=f"s{i}")
+        assert len(outbox.recent(100)) == 3
+        assert len(outbox.peek_uncertain()) == 10
+
 
 class TestSinkJournal:
     @pytest.mark.asyncio
@@ -178,7 +206,7 @@ class TestSinkJournal:
     async def test_uncertain_is_recorded_with_error_type(self):
         bot = _FakeBot(TimeoutError("read timeout"))
         assert await _sink(bot).send_once("group:7", "hi", ref="job-1") == "uncertain"
-        rows = outbox.recent(10)
+        rows = outbox.peek_uncertain()
         assert [r["outcome"] for r in rows] == ["uncertain"]
         assert rows[0]["ref"] == "job-1"
         assert rows[0]["detail"] == "TimeoutError"

@@ -2,7 +2,7 @@
 
 > **基线**：`main @ ba0b33f`（A2 已提交）+ DDL 笔误修复；M0–M5 已落地；M6 仍为空壳；
 > **M7 已全部落地**（调度面五个 job + 成本预算 + 日志归档 + 定时内容推送）
-> **规模**：<!-- DOCS-STATS:BEGIN（机器生成勿手改：scripts/check_review_docs.py --write-stats 维护 / --check-stats 核对） -->测试 106 个文件（**4103 收集：4020 通过 + 83 跳过**——`pytest -q` 实测 2026-11-21）<!-- DOCS-STATS:END -->；上一基线 2026-10-07 REVIEW-de09478..workdir 全量修复
+> **规模**：<!-- DOCS-STATS:BEGIN（机器生成勿手改：scripts/check_review_docs.py --write-stats 维护 / --check-stats 核对） -->测试 106 个文件（**4130 收集：4047 通过 + 83 跳过**——`pytest -q` 实测 2026-12-01）<!-- DOCS-STATS:END -->；上一基线 2026-10-07 REVIEW-de09478..workdir 全量修复
 > （本机 Windows 同套件实测收集 3896 条：3700 通过 + 105 跳过 + 91 条 Windows 存量环境失败〔须 `PYTHONUTF8=1`
 > + O_NOFOLLOW/fcntl shim 才测得：`os.O_NOFOLLOW` 缺失、GBK locale 读 UTF-8、缺 docker/systemctl/cat/ps/df、
 > WinError1314、st_mode 无 POSIX 权限位、负时间戳 OSError〕；本机 105 条跳过里 28 条是 Windows 专属（POSIX
@@ -439,7 +439,7 @@ PG 契约测试接入 CI、`CONTRIBUTING` 版本号 3.11、`.env.example` 补 `A
 
 | 项 | 内容 |
 |---|---|
-| 现象 | `.env` 的 `ALLOWED_GROUPS` 加入新群 `868209960` 后发 `/reboot`（strategy=execv），同群聊天一切正常，但戳一戳毫无反应——无回复、无 `[poke]` 日志、连冷却/未授权提示都没有 |
+| 现象 | `.env` 的 `ALLOWED_GROUPS` 加入新群 `8682****` 后发 `/reboot`（strategy=execv），同群聊天一切正常，但戳一戳毫无反应——无回复、无 `[poke]` 日志、连冷却/未授权提示都没有 |
 | 根因 | `bot.py` 的 `load_dotenv()` 是 override=False，旧进程早已把旧 `.env` 注入 `os.environ`；`reboot.py` 的 `os.execv` 用**当前** environ 自替换，旧值被原样带给新进程，新进程的 load_dotenv 对已存在的键不覆盖 → 运行中的 `ALLOWED_GROUPS` 停留在旧的 5 群。戳一戳走 `is_strict_allowed`（superuser 之外还要求群在白名单——它回的是整机概览图）→ 静默 return（仅 DEBUG 日志）；聊天走 `is_allowed` 对 superuser 无条件放行，所以故障只体现在戳一戳上 |
 | 佐证 | `/proc/<pid>/environ` 实测 `ALLOWED_GROUPS` 5 群 vs 磁盘 `.env` 6 群（mtime 03:14:36）；journal 时间线：03:14:48 `/reboot`（execv）→ 03:17:04 戳 868209960 无 `[poke]` 日志 → 03:18:00 戳 1051**** 正常回图 68489 bytes；拿进程实际环境跑 `is_strict_allowed`：868209960=False / 1051****=True；`load_dotenv`+execv 行为复现：execv 重启后新进程读到的仍是旧值 |
 | 修复 | 新增 `agentcore/env_snapshot.py`：`prime()` 把「抓出生环境快照 → load_dotenv」的顺序写死在一起（bot.py 启动调用一次）；`reboot.py` 的 re-exec 改用 `os.execve` 只带出生快照（无快照时退化为原 `os.execv`）——`.env` 派生值全部丢弃、由新进程从文件重读。优先级模型不变：真实环境变量（systemd/shell 导出）本就在快照里且 load_dotenv 不会覆盖它 |
@@ -643,7 +643,7 @@ P1 七组已随 1.0.7 落地（FIX §7/§9，main 侧 commit 号映射见其 §7
 - **XM-5**（同报告）：`runtime.patch` 在 reset 后 `git apply` 有失败形态（cross 轮已复现）——原文副本兜底已在文档三处如实化（self_update docstring 本就有、operations/CHANGELOG 本轮补齐）；彻底修法是备份改「全量原文 + 删除式 diff」或改备份格式，属 /update 回滚面重构，进选题池
 - 本轮 L5：M2 修复只盖新写入，存量库 `role=tool` 原文行的历史重放仍不过围栏（靠预算窗口滚出自然衰减；彻底修需在 `_project_history` 补围栏，但存库 tool 消息不带工具身份、无法区分「该围未围」与「表外本地工具本就不围」，粗判一律补围属过度防御——需先定语义或改存库约定，单独一批）
 - 本轮 L6：~~outbox `MAX_LINES=500` 截断与「uncertain 行保留多轮」的语义张力（生产达不到 500 条/周期）~~ → **已修**（2026-11-13 追加提交）：`_truncate` uncertain 行保底 + 回归两条（保底 / 坏行随旧账），变异复核必红
-- 本轮 L3：cron 试跑 `create_task` 不保存引用（与 `/cron run` 同模式，非本批引入；GC 取消是文档化风险，集中后台任务引用管理单独一批）
+- 本轮 L3：cron 试跑 `create_task` 引用保存已修复（与 `/cron run` 同模式，非本批引入；GC 取消是文档化风险，集中后台任务引用管理单独一批）
 - XM-1/XM-2/XM-3 在 CHANGELOG 1.0.9「已知待修」段显式立案（bot.py 启动顺序/sink 时序、`[echo]` 超时分支不可达、/update 并发覆写账目）——下版前修，不重复展开
 
 ### 6.21 线上事故：人格全量静默丢失——`data/personas` 播种死代码 + 个人人格曾在 git 外（2026-11-17，已修）
@@ -662,10 +662,22 @@ P1 七组已随 1.0.7 落地（FIX §7/§9，main 侧 commit 号映射见其 §7
 
 | 项 | 内容 |
 |---|---|
-| 现象 | 群 `1076073471` 连夜两个症状：① 00:24 的回复结尾「不过都两点五十了，明天再找不迟」——当时是 00:24；② 00:13 回复「画师本人在 Pixiv 和 B 站都有号」，而抓取页面明确写「来源未标注」，模型随后自己收回「是随口补的」 |
+| 现象 | 群 `1076****` 连夜两个症状：① 00:24 的回复结尾「不过都两点五十了，明天再找不迟」——当时是 00:24；② 00:13 回复「画师本人在 Pixiv 和 B 站都有号」，而抓取页面明确写「来源未标注」，模型随后自己收回「是随口补的」 |
 | 根因 | ① **历史窗口没有时间维度**：`history_token_budget=3000` 只按条数/预算保留最新后缀。session 71 在 11-13 02:14–02:47 聊完后闲置 8 天，11-21 00:24 恢复时窗口里 7 条全是 11-13 的旧对话（股票/明日方舟），模型把前缀「02:47」当成现在。`history_stale_after` 警示虽会触发（最后一条确实是 8 天前），但第二次恢复轮次后 `history[-1]` 变成一分钟前，旧判据只看最后一条就不再警示——窗口里仍混着 8 天前消息。② **检索结果按条目归因缺失**：`search_multi` + 多个 `fetch_url` 结果拼成一段，模型把同系列另一张图（#3040）页面里的「已上传 Pixiv 及 B 站同名账号」套到用户问的 #3053 上，并补了「AI 生图加后期」等无据细节；prompt 只有「抓取失败/步数用尽」时要求说明不确定，正常路径没有「缺失就说没有」的硬规则 |
 | 佐证 | 日志 `agent.log` 11-21 00:24:39（session 71，msg id 5419）与 00:25:50 自我更正（id 5423）；按引擎真实裁剪函数复算 00:24 轮窗口 = 11-13 02:14–02:47 的 7 条（约 3591 token）；工具结果 id 5405（#3040 页面，含 Pixiv/B 站链接）vs id 5418（#3053 页面，来源未标注）；11-13 02:16/02:18 的回复还曾以「（消息发送于今天 02:16 左右）」开头——兜底剥离正则只认「（此消息发送于 …）」，漏一个「此」字就漏剥（同正则实测 `NO MATCH`） |
 | 修复 | ① 新增 `agent.history_max_age_hours`（默认 72，0=关闭）：`_trim_history_by_age` 在预算裁剪**之前**丢掉超龄原文（至少保留最新 1 条），交给滚动摘要；② `_stale_history_block` 同时看最早与最后一条——最后一条新鲜但窗口混着旧消息时也警示「最早的一条在 N 天前」；③ 跨日历史前缀追加相对间隔（`（此消息发送于 11-13 02:47，8 天前）`），`_HISTORY_PREFIX_TOKENS` 同步取最长形态；④ 剥离正则放宽为 `[（(](?:此)?消息发送于 …`，覆盖模型漏字的变体；⑤ 工作流第 1 条新增检索归因：只陈述当前这一条结果明确支持的细节，不同结果/同系列页面不得互相套用作者、来源、账号、链接，缺失直说没有 |
 | 回归 | `tests/test_engine.py::TestHistoryAgeBoundary` 4 条（超龄原文不进窗口/0 关闭/全超龄保留最新 1 条/最后一条新鲜但混旧也警示）+ `TestHistoryTimePrefix::test_older_day_carries_relative_gap` + `TestImitatedTimePrefixStripped` 增补漏字变体 + 工作流检索归因断言。**变异复核 4/4**：age 裁剪恒关 / 最早消息改取最大 / 正则退回只认「此消息」/ 删掉归因句，分别被对应用例抓住，还原后绿 |
 | 验收 | 默认套件 `pytest -q`：**4020 通过 + 83 跳过**（其中 `test_cron_web` 1 例为既有硬编码日期在 11-21 过期，已改为相对日期）；`ruff check` + `ruff format --check` 全绿；`pyright agentcore` 0 错误 |
 | 教训 | ①「最后一条距今多久」是**会话层面的闲置判据**，不是"窗口里没有旧消息"的判据——持久上下文的时间维度要同时看跨度两端；②只标注时间（警示）不设边界时，模型仍可能把旧时刻当现在，真实边界与显式标注要配套；③多来源检索结果必须按条目归因，「同系列/相邻链接」是模型最容易串味的地方，prompt 要明确禁止跨条目补全 |
+
+### 6.23 REVIEW-3a3ce4a..af76a6f 必要项修复（2026-12-01）
+
+来源：[`review/REVIEW-3a3ce4a..af76a6f.md`](review/REVIEW-3a3ce4a..af76a6f.md)，修复见
+[`review/FIX-3a3ce4a..af76a6f.md`](review/FIX-3a3ce4a..af76a6f.md)。
+
+已修：凭据输出脱敏、人格目录/启动降级/0600 原子播种、历史非有限 ts 与摘要开关边界、
+提醒启用态收紧/编辑补偿/trusted 误启用、cron 试跑两段确认与提示、恢复演练超时/计数/维度/repair、
+沙箱参数校验、出站重打包分隔、outbox uncertain/recent 拆账、出厂人格 tombstone、
+CHANGELOG/日期 flake/QQ 打码守卫及文档漂移。
+待真机验证：默认 OneBot base64 路径不登记 file_id，需抓取真实回声字段后再定防误吞策略。
+长代码块按拍板保持 `SINGLE_MAX` 长度切分，文档已收窄。

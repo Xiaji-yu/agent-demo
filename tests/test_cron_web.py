@@ -111,6 +111,15 @@ class TestNormalize:
     def test_trusted_defaults_disabled(self):
         item = cron_web.normalize_payload(_base(trusted=True, owner="10000"), {"10000"})
         assert item["enabled"] is False
+        explicit = cron_web.normalize_payload(
+            _base(trusted=True, owner="10000", enabled=True), {"10000"}
+        )
+        assert explicit["enabled"] is True
+
+    def test_owner_must_be_ascii_digits(self):
+        for bad in ("not-a-number", "abc123", "１２３"):
+            with pytest.raises(cron_web.CronWebError):
+                cron_web.normalize_payload(_base(owner=bad), {"10000"})
 
     @pytest.mark.asyncio
     async def test_run_agent_turn_saves_task_ref_and_hints(self, monkeypatch, tmp_path):
@@ -144,7 +153,7 @@ class TestNormalize:
         try:
             msg = cron_web.run_agent_turn(jid)
             assert "试跑已发起" in msg
-            assert "一次性任务" in msg, "once 任务试跑会跑完即删，必须提示"
+            assert "一次性任务" in msg and "停用（不删除）" in msg
             assert "权限真实执行" in msg, "trusted 试跑以 owner 权限执行，必须提示"
             assert len(cron_admin._BG_TASKS) == 1, "task 引用必须保存"
             await asyncio.sleep(0.05)
@@ -152,14 +161,48 @@ class TestNormalize:
             assert len(cron_admin._BG_TASKS) == 0, "完成后摘除引用"
         finally:
             cron_admin._RUNNER_REF[:] = [None]
-        """L1：非 QQ 号 owner 前置拒（修前裸奔到 jobs 层 JobsError → web 500）。"""
-        for bad in ("not-a-number", "abc123", "１２３"):
-            with pytest.raises(cron_web.CronWebError):
-                cron_web.normalize_payload(_base(owner=bad), {"10000"})
-        item2 = cron_web.normalize_payload(
-            _base(trusted=True, owner="10000", enabled=True), {"10000"}
+
+    @pytest.mark.asyncio
+    async def test_qq_run_once_trusted_hints_do_not_short_circuit(
+        self, monkeypatch, tmp_path
+    ):
+        import asyncio
+
+        from agentcore import tz
+        from agentcore.scheduler import cron_admin
+
+        monkeypatch.setenv("SUPERUSERS", "10000")
+        monkeypatch.setenv("AGENT_CRON_DIR", str(tmp_path))
+        tomorrow = (tz.now().date() + dt.timedelta(days=1)).isoformat()
+        item = cron_web.normalize_payload(
+            _base(freq="once", date=tomorrow, trusted=True, owner="10000"),
+            {"10000"},
         )
-        assert item2["enabled"] is True
+        jid = cron_web.save_agent_turn(item)
+
+        class _Runner:
+            async def run_job(self, hit):
+                return "ok"
+
+        cron_admin._RUNNER_REF[:] = [_Runner()]
+        try:
+            msg = cron_admin.run_cron_action("run", jid)
+            assert "一次性任务" in msg and "停用（不删除）" in msg
+            assert "权限真实执行" in msg
+        finally:
+            cron_admin._RUNNER_REF[:] = [None]
+            await asyncio.sleep(0.05)
+
+    def test_reminder_only_supports_enabled_untrusted(self):
+        with pytest.raises(cron_web.CronWebError):
+            cron_web.normalize_payload(_base(kind="reminder", enabled=False), {"10000"})
+        with pytest.raises(cron_web.CronWebError):
+            cron_web.normalize_payload(
+                _base(kind="reminder", trusted=True, owner="10000"), {"10000"}
+            )
+        item = cron_web.normalize_payload(_base(kind="reminder"), {"10000"})
+        assert item["enabled"] is True
+        assert item["trusted"] is False
 
     def test_reminder_message_limit(self):
         with pytest.raises(cron_web.CronWebError):
@@ -244,6 +287,7 @@ class _FakeStore:
         self.cancelled: list[tuple] = []
         self._next_id = 0
         self.fail_add = False
+        self.fail_cancel_id: str | None = None
 
     async def schedule_add(self, **kw):
         if self.fail_add:
@@ -256,6 +300,8 @@ class _FakeStore:
 
     async def schedule_cancel(self, sid, user_id=None):
         self.cancelled.append((sid, user_id))
+        if sid == self.fail_cancel_id:
+            raise RuntimeError("cancel failed")
         return True
 
     async def schedule_list(self, user_id=None, include_disabled=False):
@@ -310,6 +356,25 @@ class TestReminder:
             await cron_web.save_reminder(item2, store)
         assert store.cancelled == [], "add 失败不得动旧提醒"
         assert len(store.added) == 1, "add 失败不得留下半条新提醒"
+
+    @pytest.mark.asyncio
+    async def test_edit_cancel_failure_compensates_new_reminder(self, cron_dir):
+        """M4：旧行取消失败时补偿停用新行，不能留下双活跃。"""
+        store = _FakeStore()
+        item = cron_web.normalize_payload(
+            _base(kind="reminder", message="喝水", freq="daily", time="09:00"),
+            {"10000"},
+        )
+        old_id = await cron_web.save_reminder(item, store)
+        store.fail_cancel_id = old_id
+        item2 = cron_web.normalize_payload(
+            _base(id=old_id, kind="reminder", message="喝水2", freq="daily"),
+            {"10000"},
+        )
+        with pytest.raises(RuntimeError):
+            await cron_web.save_reminder(item2, store)
+        assert store.cancelled[-1][0] != old_id, "必须补偿取消新提醒"
+        assert len(store.added) == 2
 
     @pytest.mark.asyncio
     async def test_list_all_filters_reminders(self, cron_dir):

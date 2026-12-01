@@ -1909,10 +1909,13 @@ class TestEventExtraction:
 
     def test_lookahead_window(self):
         now = time.time()
-        assert extract_events("2027年12月1号截止", now, lookahead_days=60) == []
-        # 动态取 35 天后的日期：写死「11月15号」会在日历翻过那天起时令性失败
-        # （2026-11-17 实测），用相对日期保持「30 多天内仍要抽到」的原意
-        target = dt.datetime.fromtimestamp(now) + dt.timedelta(days=35)
+        # 正负例都用相对日期，避免未来某天起确定性 CI 红或负例退化为恒真。
+        far = dt.datetime.fromtimestamp(now, tz.zoneinfo()) + dt.timedelta(days=75)
+        assert (
+            extract_events(f"{far.month}月{far.day}号截止", now, lookahead_days=60)
+            == []
+        )
+        target = dt.datetime.fromtimestamp(now, tz.zoneinfo()) + dt.timedelta(days=35)
         assert (
             extract_events(
                 f"{target.month}月{target.day}号截止", now, lookahead_days=60

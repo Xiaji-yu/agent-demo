@@ -208,12 +208,20 @@ def normalize_payload(payload: dict, superusers: set[str]) -> dict:
         raise CronWebError("提醒需要一个归属管理员（SUPERUSERS 为空）")
 
     schedule = build_schedule(payload)
-    # trusted 任务默认停用（与 /cron add 的 M7 两步确认一致）；普通任务
-    # 默认启用。前端也会按这个规则初始化开关。
     enabled = payload.get("enabled")
-    if enabled is None:
-        enabled = not trusted
-    enabled = bool(enabled)
+    # 提醒是固定文本、不走 LLM：只支持启用态，trusted 没有执行语义。
+    if kind == "reminder":
+        if trusted:
+            raise CronWebError("提醒不支持 trusted 执行权限")
+        if enabled is False:
+            raise CronWebError("提醒只支持启用态")
+        enabled = True
+    else:
+        # trusted 任务默认停用（与 /cron add 的 M7 两步确认一致）；普通任务
+        # 默认启用。前端也会按这个规则初始化开关。
+        if enabled is None:
+            enabled = not trusted
+        enabled = bool(enabled)
 
     return {
         "id": str(payload.get("id") or "").strip(),
@@ -338,7 +346,16 @@ async def save_reminder(item: dict, store) -> str:
         action="remind",
     )
     if item.get("id") and item["id"] != new_id:
-        await store.schedule_cancel(item["id"], user_id=None)
+        try:
+            await store.schedule_cancel(item["id"], user_id=None)
+        except Exception:
+            # add 已成功：必须补偿停用新行，避免端点报错后两条提醒都生效。
+            # 补偿也失败时保留原始异常，由上层记录失败审计与可读错误。
+            try:
+                await store.schedule_cancel(new_id, user_id=None)
+            except Exception:
+                logger.exception("提醒编辑补偿停用失败：new_id=%s", new_id)
+            raise
     return new_id
 
 
@@ -390,9 +407,13 @@ def run_agent_turn(job_id: str) -> str:
     task.add_done_callback(_BG_TASKS.discard)
     hints = []
     if hit.delete_after_run:
-        hints.append("一次性任务，跑完即删除")
+        hints.append("一次性任务，成功投递后停用（不删除）")
     if hit.trusted:
-        hints.append(f"trusted，将以 {hit.owner} 权限真实执行一轮")
+        hints.append(
+            f"trusted，将以 {hit.owner} 权限真实执行一轮"
+            if hit.owner
+            else "trusted，但 owner 缺失，将按非 trusted 失败关闭执行"
+        )
     msg = f"试跑已发起：{job_id}"
     if hints:
         msg += "（" + "；".join(hints) + "）"
