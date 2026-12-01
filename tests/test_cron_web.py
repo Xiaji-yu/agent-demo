@@ -193,6 +193,17 @@ class TestNormalize:
             cron_admin._RUNNER_REF[:] = [None]
             await asyncio.sleep(0.05)
 
+    def test_reminder_only_supports_enabled_untrusted(self):
+        with pytest.raises(cron_web.CronWebError):
+            cron_web.normalize_payload(_base(kind="reminder", enabled=False), {"10000"})
+        with pytest.raises(cron_web.CronWebError):
+            cron_web.normalize_payload(
+                _base(kind="reminder", trusted=True, owner="10000"), {"10000"}
+            )
+        item = cron_web.normalize_payload(_base(kind="reminder"), {"10000"})
+        assert item["enabled"] is True
+        assert item["trusted"] is False
+
     def test_reminder_message_limit(self):
         with pytest.raises(cron_web.CronWebError):
             cron_web.normalize_payload(

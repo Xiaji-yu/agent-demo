@@ -2,7 +2,7 @@
 
 > **基线**：`main @ ba0b33f`（A2 已提交）+ DDL 笔误修复；M0–M5 已落地；M6 仍为空壳；
 > **M7 已全部落地**（调度面五个 job + 成本预算 + 日志归档 + 定时内容推送）
-> **规模**：<!-- DOCS-STATS:BEGIN（机器生成勿手改：scripts/check_review_docs.py --write-stats 维护 / --check-stats 核对） -->测试 106 个文件（**4123 收集：4040 通过 + 83 跳过**——`pytest -q` 实测 2026-12-01）<!-- DOCS-STATS:END -->；上一基线 2026-10-07 REVIEW-de09478..workdir 全量修复
+> **规模**：<!-- DOCS-STATS:BEGIN（机器生成勿手改：scripts/check_review_docs.py --write-stats 维护 / --check-stats 核对） -->测试 106 个文件（**4130 收集：4047 通过 + 83 跳过**——`pytest -q` 实测 2026-12-01）<!-- DOCS-STATS:END -->；上一基线 2026-10-07 REVIEW-de09478..workdir 全量修复
 > （本机 Windows 同套件实测收集 3896 条：3700 通过 + 105 跳过 + 91 条 Windows 存量环境失败〔须 `PYTHONUTF8=1`
 > + O_NOFOLLOW/fcntl shim 才测得：`os.O_NOFOLLOW` 缺失、GBK locale 读 UTF-8、缺 docker/systemctl/cat/ps/df、
 > WinError1314、st_mode 无 POSIX 权限位、负时间戳 OSError〕；本机 105 条跳过里 28 条是 Windows 专属（POSIX
@@ -676,7 +676,8 @@ P1 七组已随 1.0.7 落地（FIX §7/§9，main 侧 commit 号映射见其 §7
 [`review/FIX-3a3ce4a..af76a6f.md`](review/FIX-3a3ce4a..af76a6f.md)。
 
 已修：凭据输出脱敏、人格目录/启动降级/0600 原子播种、历史非有限 ts 与摘要开关边界、
-提醒编辑补偿与 trusted 误启用、cron 试跑两段确认与提示、恢复演练超时/计数/维度/repair、
-沙箱参数校验、出站重打包分隔、CHANGELOG/日期 flake/QQ 打码守卫及文档漂移。
-待拍板：提醒 enabled/trusted 持久化、outbox 资源重构、默认 OneBot 回声策略、长代码块续接、
-出厂人格删除是否重启复活。
+提醒启用态收紧/编辑补偿/trusted 误启用、cron 试跑两段确认与提示、恢复演练超时/计数/维度/repair、
+沙箱参数校验、出站重打包分隔、outbox uncertain/recent 拆账、出厂人格 tombstone、
+CHANGELOG/日期 flake/QQ 打码守卫及文档漂移。
+待真机验证：默认 OneBot base64 路径不登记 file_id，需抓取真实回声字段后再定防误吞策略。
+长代码块按拍板保持 `SINGLE_MAX` 长度切分，文档已收窄。

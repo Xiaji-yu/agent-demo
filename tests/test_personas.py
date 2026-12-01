@@ -428,6 +428,41 @@ class TestSeedRuntimeDir:
         assert sorted(p.name for p in pm.list()) == ["mine", "yun"]
         assert not default.exists()
 
+    def test_seed_respects_tombstone(self, tmp_path, monkeypatch):
+        from agentcore.personas import manager as mgr
+
+        monkeypatch.setattr(mgr, "TEMPLATES_DIR", self._fake_package(tmp_path))
+        runtime = tmp_path / "data" / "personas"
+        runtime.mkdir(parents=True)
+        mgr._write_tombstones(runtime, {"mine.md"})
+        copied = mgr._seed_runtime_dir(runtime)
+        assert copied == ["yun.md"]
+        assert not (runtime / "mine.md").exists()
+
+    def test_delete_persists_across_reseed(self, tmp_path, monkeypatch):
+        from agentcore.personas import manager as mgr
+
+        monkeypatch.setattr(mgr, "TEMPLATES_DIR", self._fake_package(tmp_path))
+        runtime = tmp_path / "data" / "personas"
+        mgr._seed_runtime_dir(runtime)
+        pm = mgr.PersonaManager(runtime)
+        assert pm.delete("mine") is True
+        mgr._seed_runtime_dir(runtime)
+        assert not (runtime / "mine.md").exists()
+        assert pm.get("mine") is None
+
+    def test_save_clears_tombstone(self, tmp_path, monkeypatch):
+        from agentcore.personas import manager as mgr
+
+        monkeypatch.setattr(mgr, "TEMPLATES_DIR", self._fake_package(tmp_path))
+        runtime = tmp_path / "data" / "personas"
+        runtime.mkdir(parents=True)
+        mgr._write_tombstones(runtime, {"mine.md"})
+        pm = mgr.PersonaManager(runtime)
+        pm.save("mine", "重新添加", "正文")
+        assert "mine.md" not in mgr._read_tombstones(runtime)
+        assert pm.get("mine") is not None
+
     def test_load_manager_degrades_when_seed_fails(self, monkeypatch, caplog):
         from agentcore.personas import manager as mgr
 

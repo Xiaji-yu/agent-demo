@@ -7,8 +7,8 @@
 
 按“必要项先修、产品语义待拍板”执行：
 
-- **已修**：M-H1、M1、M2、M3、M4 的补偿/误启用/失败审计部分、M5、M7、M9 的文档与重打包部分、M10、M11、M12、L1–L11、L13。
-- **部分修/待拍板**：M4 的提醒 enabled/trusted 持久化；M6 outbox 资源重构；M8 默认 OneBot 回声策略；M9 长代码块是否续接围栏；L12 删除人格是否重启复活。
+- **已修**：M-H1、M1、M2、M3、M4、M5、M6、M7、M9（按拍板保持长度切分并收窄文档）、M10、M11、M12、L1–L13。
+- **待真机验证**：M8 默认 OneBot 回声策略暂不改动，需先抓取真实回声的 file_id/size 字段。
 
 ## 批次一：凭据输出与恢复演练（M-H1 / M7 / L3 / L4 / L13）
 
@@ -56,21 +56,24 @@
 - 同步 AGENTS、`.env.example`、CHANGELOG、docs、BACKLOG 的计数、行为与遗留状态。
 - CHANGELOG `[未发布]` 移到文件顶部并补录本批用户可见变更。
 
+## 批次六：按拍板收敛产品语义（M4 / M6 / M9 / L12）
+
+- 提醒只支持启用态：后端拒绝 `enabled=False` 与 `trusted=True`，前端切换提醒类型时强制启用并禁用权限/状态编辑。
+- outbox 拆账：recent 保持 500 行有界窗口；uncertain 独立追加到 `outbox.jsonl.uncertain`，通知成功后按快照销账；旧版混在 recent 的 uncertain 自动迁移；面板改读完整 `peek_uncertain()`。
+- 出厂人格删除写 `.deleted.json` tombstone，重启播种跳过；重新保存同名人格清除 tombstone。
+- 长代码块按拍板保持 `SINGLE_MAX` 长度切分，文档已收窄，不实现围栏续接。
+
 ## 验证
 
-- 相关回归：**220 passed / 1 skipped**；新增 repair 单测与 PG 向量格式用例 **2 passed**。
-- 变异复核：17 项关键改动临时改坏后对应用例均变红，随后还原；summary-disabled 边界与 query 密码输出变异均复跑确认红。
-- 默认全量：**4040 passed / 83 skipped**（100.06s，exit 0）。
-- PG 全新空库全量：**4138 passed / 9 skipped**（108.19s，exit 0）。
+- 相关回归：**220 passed / 1 skipped**；新增 repair 单测与 PG 向量格式用例 **2 passed**；拍板收敛后相关套件 **128 passed**。
+- 变异复核：24 项关键改动临时改坏后对应用例均变红，随后还原；summary-disabled 边界、query 密码输出、outbox 拆账、tombstone 与提醒 UI 均复跑确认红。
+- 默认全量：**4047 passed / 83 skipped**（97.51s，exit 0）。
+- PG 全新空库全量：**4145 passed / 9 skipped**（109.64s，exit 0）。
 - RUN_PERF：**9 passed**。
 - `perf_baseline.py --repeat 5` 仅报 `split_message_ms` 2.07x；该函数本轮未改，独立 11 次旧/新实现中位数为 **9.165ms → 9.803ms（1.07x）**，按基线脚本噪声/观测项记录，不立回归。
-- `check_review_docs.py --write-stats`：通过，计数块更新为 **106 文件 / 4123 收集（4040 通过 + 83 跳过）**。
+- `check_review_docs.py --write-stats`：通过，计数块更新为 **106 文件 / 4130 收集（4047 通过 + 83 跳过）**。
 - ruff check/format：双绿（269 文件）；pyright：0 errors；`import bot`：ok；`uv lock --check`：72 包通过。
 
-## 遗留 / 待拍板
+## 遗留 / 待真机验证
 
-1. **M4 提醒 enabled/trusted 持久化**：当前 `schedule_add` 总是 enabled=True，且提醒模型无 trusted 字段。需决定“拒绝停用/trusted 提醒”还是“扩展 store 与 UI 契约”。
-2. **M6 outbox 资源重构**：uncertain 保底导致无界与同步 O(N²) 重写。需决定“拆分 uncertain/recent 账本”还是“有界保留 + 超限告警”。
-3. **M8 默认 OneBot 回声**：登记侧无 file_id 时仍可能吞用户首次回发文件。需真机确认协议端回声字段后，再决定短 TTL、软拦截或精确匹配策略。
-4. **M9 长代码块**：当前仍按 `SINGLE_MAX` 硬切，文档已如实收窄；是否实现围栏续接需产品确认。
-5. **L12 人格删除复活**：当前逐文件补缺会恢复被删出厂人格。需决定 tombstone 持久删除，还是明确“重启恢复出厂模板”。
+- **M8 默认 OneBot 回声**：登记侧无 file_id 时仍可能吞用户首次回发文件。按拍板暂不改动，需先抓取真实协议端回声的 `file_id`/`file_size`/`name` 样本，再决定短 TTL、软拦截或精确匹配策略。

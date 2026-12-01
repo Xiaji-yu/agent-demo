@@ -261,9 +261,7 @@ def _ip_allowed(host: str) -> bool:
 
 
 # ---------- 待决定区（P4） ----------
-# outbox 悬空投递扫多深、列几条：扫太深会把早已认账的旧账翻出来（MAX_LINES=500），
-# 列太多面板就没了重点。取「扫 200 行、列 10 条」。
-_PENDING_OUTBOX_SCAN = 200
+# 面板只列最近 10 条悬空投递；完整账目由独立 uncertain 账本保留。
 _PENDING_OUTBOX_MAX = 10
 # 待处理一次性 job 最多列几条（jobs.json 手写，条数天然不多）
 _PENDING_JOBS_MAX = 10
@@ -308,12 +306,7 @@ def _pending_decisions() -> dict:
     try:
         from agentcore import outbox
 
-        scan = outbox.recent(_PENDING_OUTBOX_SCAN)
-        uncertain = [
-            _public_outbox_entry(e)
-            for e in scan
-            if e.get("outcome") == outbox.OUTCOME_UNCERTAIN
-        ]
+        uncertain = [_public_outbox_entry(e) for e in outbox.peek_uncertain()]
         out["outbox_uncertain"] = uncertain[-_PENDING_OUTBOX_MAX:]
     except Exception as e:
         out["outbox_uncertain"] = []
@@ -4548,6 +4541,22 @@ function cronTrustedChanged(user) {
   }
 }
 
+function cronKindChanged() {
+  const kind = document.getElementById("crKind");
+  const reminder = kind && kind.value === "reminder";
+  const t = document.getElementById("crTrusted");
+  const e = document.getElementById("crEnabled");
+  if (t) {
+    t.disabled = !!reminder;
+    if (reminder) t.checked = false;
+  }
+  if (e) {
+    e.disabled = !!reminder;
+    if (reminder) e.checked = true;
+  }
+  cronTrustedChanged();
+}
+
 function cronFormBody(f) {
   const sel = (v, cur) => (String(v) === String(cur) ? " selected" : "");
   const kindOpts = '<option value="agent_turn"' + sel("agent_turn", f.kind) +
@@ -4563,7 +4572,7 @@ function cronFormBody(f) {
   const sep = target.indexOf(":");
   const tk = sep > 0 ? target.slice(0, sep) : "private";
   const tid = sep > 0 ? target.slice(sep + 1) : "";
-  return field("任务类型", '<select id="crKind" class="mfield__sel">' + kindOpts + "</select>") +
+  return field("任务类型", '<select id="crKind" class="mfield__sel" onchange="cronKindChanged()">' + kindOpts + "</select>") +
     field("任务名称", '<input id="crName" class="mfield__input" maxlength="40" value="' +
       esc(f.name || "") + '">') +
     field("频率", '<select id="crFreq" class="mfield__sel" onchange="cronFreqChanged()">' +
@@ -4643,6 +4652,7 @@ function openCronForm(id) {
   cronCurrentId = f.id;
   cronCurrentDelete = !!f.delete_after_run;
   openModal(id ? "编辑定时任务" : "新建定时任务", cronFormBody(f), cronSubmit);
+  cronKindChanged();
   cronFreqChanged();
   // 回填 trusted + 启用：cronFreqChanged 会按 trusted 收起 owner，这里恢复
   // 编辑态的启用勾选，避免「本来是启用任务，打开编辑框就被偷偷改成停用」。

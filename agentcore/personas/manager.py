@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import builtins
 import contextlib
+import json
 import logging
 import os
 import re
@@ -35,6 +36,7 @@ TEMPLATES_DIR = Path(__file__).resolve().parent
 DEFAULT_PERSONAS_DIR = Path("data/personas")
 
 _NAME_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+_TOMBSTONE_NAME = ".deleted.json"
 
 # 落盘上限：body 每轮进 system prompt（engine._load_persona_text 只取 body），
 # 无上限会把 token 预算撑爆；description 只用于 /persona list 展示，宽松封顶。
@@ -104,6 +106,50 @@ def _runtime_persona_dir() -> Path:
     """运行时权威目录：env 覆盖优先，否则使用默认 data/personas。"""
     env_dir = (os.getenv("PERSONAS_DIR") or "").strip()
     return Path(env_dir) if env_dir else DEFAULT_PERSONAS_DIR
+
+
+def _read_tombstones(runtime_dir: Path) -> set[str]:
+    try:
+        data = json.loads((runtime_dir / _TOMBSTONE_NAME).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return set()
+    except (OSError, ValueError):
+        logger.warning("personas tombstone 读取失败：%s", runtime_dir, exc_info=True)
+        return set()
+    if not isinstance(data, list):
+        return set()
+    return {str(x) for x in data if isinstance(x, str)}
+
+
+def _write_tombstones(runtime_dir: Path, names: set[str]) -> None:
+    import tempfile
+
+    runtime_dir.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=runtime_dir, prefix=".deleted.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(sorted(names), f, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, runtime_dir / _TOMBSTONE_NAME)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
+
+
+def _add_tombstone(runtime_dir: Path, filename: str) -> None:
+    names = _read_tombstones(runtime_dir)
+    names.add(filename)
+    _write_tombstones(runtime_dir, names)
+
+
+def _discard_tombstone(runtime_dir: Path, filename: str) -> None:
+    names = _read_tombstones(runtime_dir)
+    if filename in names:
+        names.remove(filename)
+        _write_tombstones(runtime_dir, names)
 
 
 class PersonaManager:
@@ -249,6 +295,7 @@ class PersonaManager:
             os.replace(tmp, self.dir / f"{name}.md")
         finally:
             tmp.unlink(missing_ok=True)
+        _discard_tombstone(self.dir, f"{name}.md")
         self.refresh()
         persona = self.get(name)
         if persona is None:  # refresh 后仍读不到 = 落盘没成功，别让调用方以为写好了
@@ -263,7 +310,12 @@ class PersonaManager:
         path = self.dir / f"{name}.md"
         if not path.is_file():
             return False
-        path.unlink()
+        _add_tombstone(self.dir, path.name)
+        try:
+            path.unlink()
+        except OSError:
+            _discard_tombstone(self.dir, path.name)
+            raise
         self.refresh()
         return True
 
@@ -277,10 +329,11 @@ def _seed_runtime_dir(runtime_dir: Path) -> list[str]:
     import tempfile
 
     runtime_dir.mkdir(parents=True, exist_ok=True)
+    deleted = _read_tombstones(runtime_dir)
     copied: list[str] = []
     for md in sorted(TEMPLATES_DIR.glob("*.md")):
         target = runtime_dir / md.name
-        if target.exists():
+        if target.exists() or md.name in deleted:
             continue
         fd, tmp_name = tempfile.mkstemp(
             dir=runtime_dir, prefix=f".{md.name}.", suffix=".tmp"

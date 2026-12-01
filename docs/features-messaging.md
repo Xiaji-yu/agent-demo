@@ -258,7 +258,8 @@ AGENT_GROUP_CONTEXT_TTL=900    # 内存保留秒数
   **一律不重发**，投递模式记为 `forward-unconfirmed` 并打 ERROR 日志——宁可少发一次，
   也不要让用户收到两张一样的聊天记录卡片
 - **投递结果落盘**：`Sink` 的三态（`sent` / `failed` / `uncertain`）逐行追加到 JSONL 日志
-  （`AGENT_OUTBOX_FILE`，默认 `data/state/outbox.jsonl`，超 500 行从头截断保最新）。
+  （`AGENT_OUTBOX_FILE`，默认 `data/state/outbox.jsonl`，recent 账本超 500 行保留最新窗口；
+  uncertain 单独写入 `outbox.jsonl.uncertain`，通知成功后才销账，不受 recent 上限影响）。
   **只记目标、结果与 `ref`，不记消息正文**（对齐日志脱敏纪律）。进程重启后由
   `plugins/qq_agent_adapter/outbox_notice.py` 把「悬空投递」清单私聊通知 SUPERUSERS——
   **只做告知，绝不做重发**（重发 = 用户收两遍）。定时提醒/推送/jobs.json 传的 `ref`

@@ -189,6 +189,31 @@ function check(name, cond) {
     cronTrustedChanged(true); // 取消 trusted
     check("8e 取消 trusted 恢复 enabled 可编辑", cbE.disabled === false);
     check("8f 取消 trusted 不激活原先停用的任务", cbE.checked === false);
+
+    const kindFnIdx = pageJs.indexOf("function cronKindChanged");
+    let kindFn = "";
+    if (kindFnIdx >= 0) {
+      let d3 = 0;
+      for (let i = pageJs.indexOf("{", kindFnIdx); i < pageJs.length; i++) {
+        if (pageJs[i] === "{") d3++;
+        if (pageJs[i] === "}") { d3--; if (d3 === 0) { kindFn = pageJs.slice(kindFnIdx, i + 1); break; } }
+      }
+    }
+    if (kindFn) {
+      eval(kindFn);
+      const kind = new El("SELECT", { id: "crKind", value: "reminder" });
+      docShim.body.appendChild(kind);
+      cbT.checked = true;
+      cbE.checked = false;
+      cronKindChanged();
+      check("8g 提醒强制启用", cbE.checked === true && cbE.disabled === true);
+      check("8h 提醒禁用 trusted", cbT.checked === false && cbT.disabled === true);
+      kind.value = "agent_turn";
+      cronKindChanged();
+      check("8i 自主任务恢复权限编辑", cbT.disabled === false && cbE.disabled === false);
+    } else {
+      check("8x cronKindChanged 可提取", false);
+    }
   } else {
     check("8x cronTrustedChanged 可提取", false);
   }

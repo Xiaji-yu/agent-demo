@@ -208,12 +208,20 @@ def normalize_payload(payload: dict, superusers: set[str]) -> dict:
         raise CronWebError("提醒需要一个归属管理员（SUPERUSERS 为空）")
 
     schedule = build_schedule(payload)
-    # trusted 任务默认停用（与 /cron add 的 M7 两步确认一致）；普通任务
-    # 默认启用。前端也会按这个规则初始化开关。
     enabled = payload.get("enabled")
-    if enabled is None:
-        enabled = not trusted
-    enabled = bool(enabled)
+    # 提醒是固定文本、不走 LLM：只支持启用态，trusted 没有执行语义。
+    if kind == "reminder":
+        if trusted:
+            raise CronWebError("提醒不支持 trusted 执行权限")
+        if enabled is False:
+            raise CronWebError("提醒只支持启用态")
+        enabled = True
+    else:
+        # trusted 任务默认停用（与 /cron add 的 M7 两步确认一致）；普通任务
+        # 默认启用。前端也会按这个规则初始化开关。
+        if enabled is None:
+            enabled = not trusted
+        enabled = bool(enabled)
 
     return {
         "id": str(payload.get("id") or "").strip(),

@@ -306,10 +306,10 @@ class TestPendingIsolation:
             ]
         )
 
-        def boom(limit=50):
+        def boom():
             raise RuntimeError("disk gone")
 
-        monkeypatch.setattr(outbox, "recent", boom)
+        monkeypatch.setattr(outbox, "peek_uncertain", boom)
         res = web._pending_decisions()
         assert res["outbox_uncertain"] == []
         assert res["errors"] == ["pending.outbox: RuntimeError"]

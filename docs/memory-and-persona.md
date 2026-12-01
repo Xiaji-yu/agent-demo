@@ -116,7 +116,8 @@ flowchart TB
 
 ### 3.1 文件与加载
 
-- 目录：`agentcore/personas/*.md`，可用 `PERSONAS_DIR` 覆盖
+- 运行时权威目录：`data/personas/*.md`，可用 `PERSONAS_DIR` 覆盖；`agentcore/personas/` 仅为出厂模板源
+- 删除出厂人格会写入 `data/personas/.deleted.json` tombstone，重启播种不再补回；重新保存同名人格会清除 tombstone
 - frontmatter：`name`（必填，`^[A-Za-z0-9_-]+$`）/ `description` / `default`
 - 正文即行为指南，原样注入；`_scan()` 带 2 秒 TTL 缓存（热新增 md 最多 2 秒可见）
 - 现有人格：`yun`（默认，云崽本崽，全程带性格的扮演型）、`assistant`（通用，有问必答）、
