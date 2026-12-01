@@ -86,6 +86,9 @@ NAPCAT_HTTP_URL=http://192.168.1.200:3000   # 协议端 HTTP 地址（用 NapCat
 不要本机构建（qemu 慢、且国内 DNS 污染会让 apt/pip 超时）。包可见性：仓库 public 则包
 默认 public；private 需 `docker login ghcr.io`（镜像零密钥）。
 
+ARM64 除了 QEMU 交叉构建守卫，还有 GitHub 原生 `ubuntu-24.04-arm` Runner 每次
+push / PR 跑完整测试（含 PG 契约）和 ARM64 镜像冒烟；ARM32 暂不支持。
+
 拉不通时的本机构建兜底（大陆网络必须加镜像源参数）：
 
 ```sh

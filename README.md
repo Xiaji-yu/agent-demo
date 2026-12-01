@@ -68,9 +68,13 @@ QQ ──► OneBot v11 协议端 ──► NoneBot2（事件/权限/路由）
 | 备份恢复（pg_dump / JSONL） | ✅ | ✅（无 psql 时走 JSONL / docker） | ⚠ 文件锁降级 + 权限位语义缺失 |
 | 运维技能（端口 / 进程 / systemctl） | ✅（`/proc` + systemd） | ⚠ 无 `/proc` → 端口列举/进程扫描返回空；无 systemctl → 服务控制不可用 | ⚠ 同 macOS |
 | `proc_kill` / `run_shell` | ✅ | ✅（POSIX 信号 / bash 可用） | ❌ 信号语义不同，未适配 |
-| 点歌语音（silk） | ✅（ffmpeg） | ⚠ 需自编 silk-python（官方仅 cp312 manylinux x86_64 wheel） | ⚠ 同上 |
+| 点歌语音（silk） | ✅（ffmpeg；silk-python 0.2.9 已提供 aarch64 wheel） | ⚠ 依赖已提供 macOS arm64 wheel，但未做真机验证 | ⚠ 同上 |
 | 文件权限不变量（落盘 0600 / 剥执行位） | ✅ | ✅ | ❌ Windows 无权限位语义，两条不变量静默失效 |
 | Web 受控写入（`.env` + `config.yaml` 回写） | ✅ | ✅ | ❌ `os.O_NOFOLLOW` 在 Windows 不存在，保存即 500 |
+
+**ARM64 验证**：每次 push / PR 都会在 GitHub 原生 `ubuntu-24.04-arm` Runner 上运行完整
+测试套件（含 PostgreSQL 契约）、静态检查与导入冒烟，并额外构建 ARM64 Docker 镜像验证
+`bot`、`pysilk`、`pg_dump` 和 `psql`。现有 QEMU 交叉构建工作流继续作为补充；**ARM32 暂不支持**。
 
 ### 移植到其它聊天平台
 
