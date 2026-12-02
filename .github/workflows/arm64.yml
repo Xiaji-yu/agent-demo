@@ -1,0 +1,108 @@
+name: ARM64 Verify
+
+# 原生 ARM64 门禁：与 x86 CI 并列，覆盖 Python 依赖、PG 契约、导入冒烟与
+# ARM64 Docker 镜像。现有 docker-arm64.yml 仍保留 QEMU 交叉构建守卫，两者
+# 分工不同：这里验证原生执行，那里验证跨架构构建路径。
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-arm64:
+    runs-on: ubuntu-24.04-arm
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: qqagent
+          POSTGRES_PASSWORD: qqagent
+          POSTGRES_DB: qqagent_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U qqagent"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://qqagent:qqagent@127.0.0.1:5432/qqagent_test
+    steps:
+      - name: Confirm native ARM64 runner
+        run: test "$(uname -m)" = aarch64
+
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Install system deps (ffmpeg)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Install dependencies
+        run: uv sync --locked --extra dev
+
+      - name: Lint
+        run: uv run --no-sync ruff check agentcore plugins tests bot.py scripts
+
+      - name: Format check
+        run: uv run --no-sync ruff format --check agentcore plugins tests bot.py scripts
+
+      - name: Type check
+        run: uv run --no-sync pyright agentcore
+
+      - name: Full test suite (including PostgreSQL contracts)
+        run: uv run --no-sync pytest -q
+
+      - name: Review docs audit
+        run: uv run --no-sync python scripts/check_review_docs.py
+
+      - name: Import smoke
+        run: |
+          uv run --no-sync python -c "import bot; print('import bot: ok')"
+
+  docker-arm64-native:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Confirm native ARM64 runner
+        run: test "$(uname -m)" = aarch64
+
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build native ARM64 image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/arm64
+          push: false
+          load: true
+          tags: agent-demo:arm64-native
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Verify bot import and silk wheel
+        run: |
+          docker run --rm --platform linux/arm64 \
+            --entrypoint python agent-demo:arm64-native \
+            -c "import bot, pysilk; print('import bot + pysilk: ok')"
+
+      - name: Verify PostgreSQL clients load libpq
+        run: |
+          docker run --rm --platform linux/arm64 \
+            --entrypoint /usr/local/pg16/pg_dump agent-demo:arm64-native --version
+          docker run --rm --platform linux/arm64 \
+            --entrypoint /usr/local/pg16/psql agent-demo:arm64-native --version
