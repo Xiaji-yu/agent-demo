@@ -10,6 +10,10 @@
 - **ARM64 原生 CI 验证**：每次 push / PR 在 GitHub `ubuntu-24.04-arm` Runner 上运行完整测试（含 PostgreSQL 契约）、静态检查、导入冒烟与 ARM64 Docker 镜像验证；ARM32 暂不支持。
 - **点歌架构说明修正**：`silk-python 0.2.9` 已提供 Linux aarch64 与 macOS arm64 wheel，移除“仅 x86_64”的过期描述。
 
+### 变更
+
+- 项目显示名调整为 **YunBot**；仓库、Python 包、Docker 镜像、备份前缀与 systemd 等技术标识保持不变，全面改名另行规划。
+
 ## [1.0.10] - 2026-12-01
 
 自 `1.0.9` 以来的用户可见变更：

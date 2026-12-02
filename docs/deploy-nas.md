@@ -1,6 +1,6 @@
 # NAS 部署指南（Docker Compose 实操版）
 
-> 场景：把 agent-demo 以 Docker Compose 部署到 NAS，经协议端（NapCat / SnowLuma 等）
+> 场景：把 YunBot 以 Docker Compose 部署到 NAS，经协议端（NapCat / SnowLuma 等）
 > 反向 WS 当 QQ 机器人用。
 >
 > 本文是 [operations.md](operations.md)「容器化部署」的 **NAS 实操补充**：通用规则

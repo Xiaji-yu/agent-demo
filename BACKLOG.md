@@ -1,4 +1,4 @@
-# agent-demo 功能完善清单（Backlog）
+# YunBot 功能完善清单（Backlog）
 
 > **基线**：`main @ ba0b33f`（A2 已提交）+ DDL 笔误修复；M0–M5 已落地；M6 仍为空壳；
 > **M7 已全部落地**（调度面五个 job + 成本预算 + 日志归档 + 定时内容推送）
