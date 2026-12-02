@@ -14,8 +14,9 @@
 - 画布超过 ``MAX_IMAGE_HEIGHT``：按行截断，``truncated=True`` / ``reason="too_large"``
 - 无中文字体 / 空内容 / 绘制异常：``png=None`` + 明确 ``reason``，调用方降级文本
 
-**不做的事**：不解析 Markdown/HTML、不执行任何内容、不联网。缺字形的 emoji
-由字体渲染成方框（与其它渲染图一致），调用方不要据此判断内容丢失。
+**表格增强**：自动识别 Markdown 表格与「两列以上空格分隔」的纯文本表格，
+按固定列宽绘制；其余 Markdown/HTML 仍按纯文本处理。不执行任何内容、不联网。
+缺字形的 emoji 由字体渲染成方框（与其它渲染图一致），调用方不要据此判断内容丢失。
 
 纯绘制模块：不 import nonebot、不碰网络。
 """
@@ -33,6 +34,7 @@ from agentcore import tz
 from agentcore.render.fonts import ensure_font_probed, font_for
 from agentcore.render.fonts import font as _font
 from agentcore.render.style import INK, INK_SOFT, MUTED, PAPER, hatch
+from agentcore.render.table import _SEP_LINE, _TABLE_LINE, render_table_png
 
 logger = logging.getLogger(__name__)
 
@@ -55,8 +57,12 @@ BODY_PAD_X = 24
 BODY_PAD_Y = 22
 FOOT_SIZE = 13
 FOOT_LINE_H = 18
+TABLE_GAP = 10
+_MAX_PLAIN_COLS = 8
 
 _CONTROL_RE = re.compile(r"[\x00-\x08\x0e-\x1f\x7f]")
+_PLAIN_COLUMNS = re.compile(r" {2,}")
+_TABLE_SEPARATOR_CELL = re.compile(r"^:?-{2,}:?$")
 
 
 @dataclass(frozen=True)
@@ -144,6 +150,138 @@ def _wrap(draw: ImageDraw.ImageDraw, text: str, f, max_w: int) -> list[str]:
     return lines or [""]
 
 
+def _plain_row(line: str) -> list[str] | None:
+    """把一行空格分隔表格拆成单元格；普通正文返回 None。"""
+    stripped = line.strip()
+    if not stripped or stripped.startswith(("·", "•", "- ", "* ")):
+        return None
+    cells = [c.strip() for c in _PLAIN_COLUMNS.split(stripped)]
+    if not 2 <= len(cells) <= _MAX_PLAIN_COLS or any(not c for c in cells):
+        return None
+    return cells
+
+
+def _plain_table_at(lines: list[str], start: int) -> tuple[list[list[str]], int] | None:
+    """识别连续、列数一致的纯文本表格，返回 ``(行, 结束位置)``。
+
+    模型经常用连续空格画表格，但文字卡片若按正文逐字换行，列会被折行彻底打散。
+    这里只认至少两行且列数一致的块；纯散文即使出现双空格也不会误判。
+    """
+    first = _plain_row(lines[start])
+    if first is None:
+        return None
+    rows = [first]
+    end = start + 1
+    while end < len(lines) and lines[end].strip():
+        cells = _plain_row(lines[end])
+        if cells is None:
+            break
+        if len(cells) != len(first):
+            # 常见表头省略了最左侧的行名列：「7级  专三  差值」下面是
+            # 「攻击力加成  +70%  +100%  +30个百分点」。补一个空表头单元格，
+            # 否则表头会被当成正文孤零零留在表格上方。
+            if end == start + 1 and len(cells) == len(first) + 1:
+                first.insert(0, "")
+            else:
+                break
+        rows.append(cells)
+        end += 1
+    if len(rows) < 2:
+        return None
+    rows = [
+        row
+        for row in rows
+        if not all(_TABLE_SEPARATOR_CELL.fullmatch(cell) for cell in row)
+    ]
+    if len(rows) < 2 or any("|" in cell for row in rows for cell in row):
+        return None
+    has_number = any(any(ch.isdigit() for ch in cell) for row in rows for cell in row)
+    if not has_number and len(rows) < 3:
+        return None
+    return rows, end
+
+
+def _markdown_table_at(lines: list[str], start: int) -> tuple[list[str], int] | None:
+    """识别标准 MD 表格块；结束位置不含后续空行。"""
+    if not _TABLE_LINE.match(lines[start]):
+        return None
+    end = start
+    while end < len(lines) and _TABLE_LINE.match(lines[end]):
+        end += 1
+    block = lines[start:end]
+    if len(block) < 2 or not _SEP_LINE.match(block[1]):
+        return None
+    return block, end
+
+
+def _table_image(markdown: str, max_w: int, max_h: int) -> Image.Image | None:
+    """复用表格渲染器的列宽/护栏，再缩到正文面板宽度。"""
+    png = render_table_png(markdown)
+    if png is None:
+        return None
+    with Image.open(io.BytesIO(png)) as source:
+        img = source.convert("RGB")
+    if img.width > max_w:
+        height = max(1, round(img.height * max_w / img.width))
+        img = img.resize((max_w, height), Image.Resampling.LANCZOS)
+    if img.height > max_h:
+        return None
+    return img
+
+
+def _body_blocks(
+    text: str, f_body, max_w: int, max_table_h: int
+) -> list[list[str] | Image.Image]:
+    """正文分块：普通段落保留 CJK 换行，表格换成按列对齐的图片。"""
+    lines = text.split("\n")
+    blocks: list[list[str] | Image.Image] = []
+    prose: list[str] = []
+
+    def flush_prose() -> None:
+        if prose:
+            blocks.append(
+                _wrap(
+                    ImageDraw.Draw(Image.new("RGB", (8, 8))),
+                    "\n".join(prose),
+                    f_body,
+                    max_w,
+                )
+            )
+            prose.clear()
+
+    i = 0
+    while i < len(lines):
+        markdown = _markdown_table_at(lines, i)
+        plain = _plain_table_at(lines, i) if markdown is None else None
+        if markdown is None and plain is None:
+            prose.append(lines[i])
+            i += 1
+            continue
+        flush_prose()
+        if markdown is not None:
+            rows, end = markdown
+            table_md = "\n".join(rows)
+        else:
+            assert plain is not None
+            rows, end = plain
+            table_md = (
+                "\n".join("| " + " | ".join(row) + " |" for row in rows)
+                + "\n| "
+                + " | ".join("---" for _ in rows[0])
+                + " |"
+            )
+        img = _table_image(table_md, max_w, max_table_h)
+        if img is None:
+            prose.extend(lines[i:end])
+        else:
+            blocks.append(img)
+            if end < len(lines) and lines[end].strip():
+                prose.append("")
+        i = end
+    flush_prose()
+    return blocks
+
+
 def _fit(draw: ImageDraw.ImageDraw, text: str, f, max_w: int) -> str:
     if draw.textlength(text, font=f) <= max_w:
         return text
@@ -172,20 +310,42 @@ def _render(
 ) -> tuple[bytes, bool]:
     f_body = _font(BODY_SIZE)
     probe = ImageDraw.Draw(Image.new("RGB", (8, 8)))
-    lines = _wrap(probe, text, f_body, W - 2 * PAD - 2 * BODY_PAD_X)
+    body_w = W - 2 * PAD - 2 * BODY_PAD_X
 
     has_title = bool(title)
     title_h = (TITLE_LINE_H + GAP + 6) if has_title else 0
     fixed = PAD + HEADER_H + GAP + title_h + BODY_PAD_Y * 2 + GAP + FOOT_LINE_H + PAD
-    max_body_lines = max(1, (MAX_IMAGE_HEIGHT - fixed) // BODY_LINE_H)
-    cut_by_height = len(lines) > max_body_lines
-    if cut_by_height:
-        lines = lines[:max_body_lines]
+    body_budget = MAX_IMAGE_HEIGHT - fixed
+    blocks = _body_blocks(text, f_body, body_w, body_budget - 2 * TABLE_GAP)
 
-    body_h = BODY_PAD_Y * 2 + len(lines) * BODY_LINE_H
-    # 高度由截断后的行数决定；max_lines 已经保证不越界，这里再抛是防截断逻辑被改坏
-    # （不要用 min() 掩盖：那样行数没截断时图会被静默裁掉，truncated 标记却仍是 True）
-    height = fixed + len(lines) * BODY_LINE_H
+    kept: list[list[str] | Image.Image] = []
+    content_h = 0
+    cut_by_height = False
+    for block in blocks:
+        if isinstance(block, list):
+            block_h = len(block) * BODY_LINE_H
+            if content_h + block_h <= body_budget:
+                kept.append(block)
+                content_h += block_h
+                continue
+            available = max(0, (body_budget - content_h) // BODY_LINE_H)
+            if available:
+                kept.append(block[:available])
+                content_h += available * BODY_LINE_H
+            cut_by_height = True
+            break
+        block_h = block.height + 2 * TABLE_GAP
+        if content_h + block_h <= body_budget:
+            kept.append(block)
+            content_h += block_h
+            continue
+        # 表格不裁切：放不下就整块省略并标注，避免半张表误导读者。
+        cut_by_height = True
+        break
+
+    body_h = BODY_PAD_Y * 2 + content_h
+    # 高度由截断后的内容决定；budget 已保证不越界，这里再抛是防截断逻辑被改坏
+    height = fixed + content_h
     if height > MAX_IMAGE_HEIGHT:
         raise ValueError("text card height exceeds MAX_IMAGE_HEIGHT")
     if W * height > MAX_PIXELS:  # pragma: no cover - 当前常量下不可达
@@ -229,15 +389,21 @@ def _render(
     draw.rectangle((PAD, y, W - PAD, y + body_h), fill=PAPER, outline=INK, width=1)
     draw.rectangle((PAD, y, PAD + 3, y + body_h), fill=INK)
     cy = y + BODY_PAD_Y - 2
-    for line in lines:
-        draw.text(
-            (PAD + BODY_PAD_X, cy),
-            line,
-            font=font_for(line, BODY_SIZE),  # 正文是 LLM/用户文本，按行回落
-            fill=INK_SOFT,
-            anchor="la",
-        )
-        cy += BODY_LINE_H
+    for block in kept:
+        if isinstance(block, list):
+            for line in block:
+                draw.text(
+                    (PAD + BODY_PAD_X, cy),
+                    line,
+                    font=font_for(line, BODY_SIZE),  # 正文是 LLM/用户文本，按行回落
+                    fill=INK_SOFT,
+                    anchor="la",
+                )
+                cy += BODY_LINE_H
+        else:
+            x = PAD + BODY_PAD_X + (body_w - block.width) // 2
+            img.paste(block, (x, cy + TABLE_GAP))
+            cy += block.height + 2 * TABLE_GAP
     y += body_h + GAP
 
     f_foot = _font(FOOT_SIZE)

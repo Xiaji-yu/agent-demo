@@ -80,6 +80,95 @@ class TestRenderTextCard:
         assert _open(result.png).width == tc.W
 
 
+class TestTableBlocks:
+    """模型用连续空格画表时，不能再按正文逐字折行把列打散。"""
+
+    SPACED = (
+        "7 级（技能7）    专三（专精3）      差值\n"
+        "攻击力加成     +70%          +100%         +30个百分点\n"
+        "每次攻击倍率   210%          260%          +50个百分点\n"
+        "攻速加成       +30           +30           不变"
+    )
+
+    def test_plain_table_parses_and_pads_missing_row_label_header(self):
+        found = tc._plain_table_at(self.SPACED.splitlines(), 0)
+        assert found is not None
+        rows, end = found
+        assert end == 4
+        assert rows[0] == ["", "7 级（技能7）", "专三（专精3）", "差值"]
+        assert rows[1] == ["攻击力加成", "+70%", "+100%", "+30个百分点"]
+
+    def test_plain_prose_with_double_spaces_is_not_a_table(self):
+        lines = ["这是正文  含有双空格", "另一行  也有双空格"]
+        assert tc._plain_table_at(lines, 0) is None
+
+    def test_bullet_lines_are_not_a_table(self):
+        lines = ["· 项目一  数值 10", "· 项目二  数值 20"]
+        assert tc._plain_table_at(lines, 0) is None
+
+    def test_spaced_table_becomes_image_block_without_losing_cells(self, monkeypatch):
+        seen: list[str] = []
+        real_render = tc.render_table_png
+
+        def spy(markdown: str):
+            seen.append(markdown)
+            return real_render(markdown)
+
+        monkeypatch.setattr(tc, "render_table_png", spy)
+        blocks = tc._body_blocks(
+            self.SPACED,
+            tc._font(tc.BODY_SIZE),
+            tc.W - 2 * tc.PAD - 2 * tc.BODY_PAD_X,
+            tc.MAX_IMAGE_HEIGHT,
+        )
+        assert seen, "空格表格必须交给表格渲染器，而不是正文折行"
+        assert "|  | 7 级（技能7） | 专三（专精3） | 差值 |" in seen[0]
+        assert "| 攻击力加成 | +70% | +100% | +30个百分点 |" in seen[0]
+        images = [block for block in blocks if isinstance(block, Image.Image)]
+        assert len(images) == 1
+        assert images[0].width <= tc.W - 2 * tc.PAD - 2 * tc.BODY_PAD_X
+
+    def test_markdown_table_also_becomes_image_block(self, monkeypatch):
+        seen: list[str] = []
+        real_render = tc.render_table_png
+
+        def spy(markdown: str):
+            seen.append(markdown)
+            return real_render(markdown)
+
+        monkeypatch.setattr(tc, "render_table_png", spy)
+        table = "| 项目 | 数值 |\n|---|---|\n| 攻击 | 100 |"
+        blocks = tc._body_blocks(
+            f"前言\n\n{table}\n\n结语",
+            tc._font(tc.BODY_SIZE),
+            tc.W - 2 * tc.PAD - 2 * tc.BODY_PAD_X,
+            tc.MAX_IMAGE_HEIGHT,
+        )
+        assert seen == [table]
+        assert any(isinstance(block, Image.Image) for block in blocks)
+        assert blocks[0] == ["前言", ""]
+        assert blocks[-1] == ["", "结语"]
+
+    def test_real_group_content_renders_with_aligned_table(self, monkeypatch):
+        seen: list[str] = []
+        real_render = tc.render_table_png
+
+        def spy(markdown: str):
+            seen.append(markdown)
+            return real_render(markdown)
+
+        monkeypatch.setattr(tc, "render_table_png", spy)
+        result = tc.render_text_card_png(
+            "【数值对比】\n" + self.SPACED + "\n\n【结论】\n专三提升输出。",
+            "圣聆初雪三技能对比",
+            now=1793618200.0,
+        )
+        assert result.png is not None
+        assert result.truncated is False
+        assert seen and "每次攻击倍率 | 210% | 260% | +50个百分点" in seen[0]
+        assert _open(result.png).height <= tc.MAX_IMAGE_HEIGHT
+
+
 class TestWrap:
     def test_cjk_lines_never_exceed_max_width(self):
         f = tc._font(tc.BODY_SIZE)
