@@ -14,6 +14,10 @@
 
 - 项目显示名调整为 **YunBot**；仓库、Python 包、Docker 镜像、备份前缀与 systemd 等技术标识保持不变，全面改名另行规划。
 
+### 修复
+
+- **文字卡片表格对齐**：`render_text_image` 自动识别 Markdown 与连续空格分隔的纯文本表格，按固定列宽渲染；修复数值对比图被正文逐字换行后列错位、表头与数据脱节的问题。
+
 ### 验证
 
 默认套件 4047 passed / 83 skipped；带 `TEST_DATABASE_URL` 4145 passed / 9 skipped；
