@@ -3,7 +3,7 @@
 本项目遵循[语义化版本](https://semver.org/lang/zh-CN/)与 [Keep a Changelog](https://keepachangelog.com/zh-CN/) 格式。
 版本号以 `pyproject.toml` 为准（PEP 440：`1.0.3b1` = 1.0.3-beta）。
 
-## [未发布]
+## [1.0.11] - 2026-12-02
 
 ### 新增
 
@@ -13,6 +13,12 @@
 ### 变更
 
 - 项目显示名调整为 **YunBot**；仓库、Python 包、Docker 镜像、备份前缀与 systemd 等技术标识保持不变，全面改名另行规划。
+
+### 验证
+
+默认套件 4047 passed / 83 skipped；带 `TEST_DATABASE_URL` 4145 passed / 9 skipped；
+ruff、format、pyright、actionlint、`check_review_docs.py` 与 `uv lock --check` 均通过。
+ARM64 原生 CI 工作流已在前置提交通过，本发布提交由 release CI 再验。
 
 ## [1.0.10] - 2026-12-01
 
