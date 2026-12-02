@@ -1,4 +1,4 @@
-"""agent-demo 启动入口（独立运行）"""
+"""YunBot 启动入口（独立运行）"""
 
 import json
 import logging

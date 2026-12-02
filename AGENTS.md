@@ -7,7 +7,7 @@
 
 ## 1. 一句话与分层
 
-QQ 机器人 Agent：**OneBot v11 协议端 ↔ NoneBot2（反向 WS）↔ 本仓库**。LLM 走 OpenAI 兼容接口，
+YunBot（QQ 机器人 Agent）：**OneBot v11 协议端 ↔ NoneBot2（反向 WS）↔ 本仓库**。LLM 走 OpenAI 兼容接口，
 从 `.env` 读 base_url / model / key，**不绑死任何供应商**。
 
 ```

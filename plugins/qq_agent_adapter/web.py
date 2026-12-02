@@ -1600,7 +1600,7 @@ _PAGE = r"""<!doctype html>
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<title>agent-demo 总览</title>
+<title>YunBot 总览</title>
 <style>
 :root{
   --paper:#f5f4f1; --paper-2:#efeeea; --ink:#111111; --ink-soft:#3a3a3a;
@@ -2196,7 +2196,7 @@ input,button{font:inherit;color:inherit}
     <div class="gate__card">
       <form class="gate__form" onsubmit="return save(event)">
         <header class="gate__bar mono">
-          <span>agent-demo 总览</span>
+          <span>YunBot 总览</span>
           <span>CONTROL &middot; 只读</span>
         </header>
 
