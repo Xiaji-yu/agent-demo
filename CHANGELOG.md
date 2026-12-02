@@ -3,6 +3,23 @@
 本项目遵循[语义化版本](https://semver.org/lang/zh-CN/)与 [Keep a Changelog](https://keepachangelog.com/zh-CN/) 格式。
 版本号以 `pyproject.toml` 为准（PEP 440：`1.0.3b1` = 1.0.3-beta）。
 
+## [1.0.11] - 2026-12-02
+
+### 新增
+
+- **ARM64 原生 CI 验证**：每次 push / PR 在 GitHub `ubuntu-24.04-arm` Runner 上运行完整测试（含 PostgreSQL 契约）、静态检查、导入冒烟与 ARM64 Docker 镜像验证；ARM32 暂不支持。
+- **点歌架构说明修正**：`silk-python 0.2.9` 已提供 Linux aarch64 与 macOS arm64 wheel，移除“仅 x86_64”的过期描述。
+
+### 变更
+
+- 项目显示名调整为 **YunBot**；仓库、Python 包、Docker 镜像、备份前缀与 systemd 等技术标识保持不变，全面改名另行规划。
+
+### 验证
+
+默认套件 4047 passed / 83 skipped；带 `TEST_DATABASE_URL` 4145 passed / 9 skipped；
+ruff、format、pyright、actionlint、`check_review_docs.py` 与 `uv lock --check` 均通过。
+ARM64 原生 CI 工作流已在前置提交通过，本发布提交由 release CI 再验。
+
 ## [1.0.10] - 2026-12-01
 
 自 `1.0.9` 以来的用户可见变更：

@@ -1,7 +1,7 @@
 ---
-title: agent-demo 记忆与人格详解
+title: YunBot 记忆与人格详解
 tags:
-  - agent-demo
+  - YunBot
   - 架构
   - 记忆系统
   - 人格
@@ -10,7 +10,7 @@ created: 2026-10-15
 source: main @ c16fc54（含 §6.8 人格权重修复 + /growth 命令）
 ---
 
-# agent-demo 记忆与人格详解
+# YunBot 记忆与人格详解
 
 > **一句话**：人格是**主干**（`personas/*.md` 原文 + 用户选择），记忆是**增量**
 > （会话历史 / 滚动摘要 / 长期事实 / 知识库 / 群聊片段 / 关系成长）；七路数据按固定

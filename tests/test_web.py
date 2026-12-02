@@ -382,7 +382,7 @@ class TestAuth:
         )
 
     def test_login_bar_aligns_with_form(self):
-        """登录页竖向基准线对齐：顶栏（agent-demo 总览 / CONTROL·只读）与
+        """登录页竖向基准线对齐：顶栏（YunBot 总览 / CONTROL·只读）与
         表单内容（01·AUTH、欢迎回来、SESSION 面板）的水平内边距必须同值，
         否则顶栏文字比下方内容各凸出一点——2026-10-31 视觉对齐回归。"""
         import re as _re
@@ -413,7 +413,7 @@ class TestAuth:
         app = _mount(monkeypatch)
         r = TestClient(app).get(f"{web.PREFIX}/")
         assert r.status_code == 200, "登录页必须可达，否则没人能输入 token"
-        assert "agent-demo 总览" in r.text
+        assert "<span>YunBot 总览</span>" in r.text
         # 页面本身不得内嵌 token
         assert "t0ken" not in r.text
         # 数据面没 token 照样拒
