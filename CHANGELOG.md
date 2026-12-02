@@ -20,7 +20,7 @@
 
 ### 验证
 
-默认套件 4047 passed / 83 skipped；带 `TEST_DATABASE_URL` 4145 passed / 9 skipped；
+默认套件 4053 passed / 83 skipped；带 `TEST_DATABASE_URL` 4151 passed / 9 skipped；
 ruff、format、pyright、actionlint、`check_review_docs.py` 与 `uv lock --check` 均通过。
 ARM64 原生 CI 工作流已在前置提交通过，本发布提交由 release CI 再验。
 
