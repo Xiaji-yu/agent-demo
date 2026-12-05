@@ -5,12 +5,12 @@ build-backend = "hatchling.build"
 [project]
 name = "yunbot"
 version = "1.1.0"
-description = "YunBot：模块化、可自托管的 QQ 智能体，NoneBot2 薄适配层 + 平台无关 agentcore"
+description = "YunBot：面向云服务器与自部署服务器的 QQ 智能体，聚焦聊天、长期记忆与服务器运维"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
 authors = [{ name = "Xiaji-yu", email = "variant305@gmail.com" }]
-keywords = ["nonebot", "qq", "agent", "llm"]
+keywords = ["nonebot", "qq", "agent", "llm", "cloud", "self-hosted", "memory", "devops"]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "License :: OSI Approved :: MIT License",
