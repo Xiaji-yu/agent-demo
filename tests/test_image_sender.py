@@ -151,6 +151,7 @@ def test_skill_registered_as_public():
     skill = registry.skills["render_text_image"]
     assert skill.permission == "public"
     assert skill.params_schema["required"] == ["content"]
+    assert "| --- | --- |" in skill.description
 
 
 @pytest.mark.asyncio

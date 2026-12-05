@@ -202,17 +202,29 @@ def _plain_table_at(lines: list[str], start: int) -> tuple[list[list[str]], int]
     return rows, end
 
 
+def _pipe_cells(line: str) -> list[str]:
+    return [cell.strip() for cell in line.strip().strip("|").split("|")]
+
+
 def _markdown_table_at(lines: list[str], start: int) -> tuple[list[str], int] | None:
-    """识别标准 MD 表格块；结束位置不含后续空行。"""
+    """识别 MD 表格块；模型漏写分隔行时自动补齐，避免伪表格退回正文。"""
     if not _TABLE_LINE.match(lines[start]):
         return None
     end = start
     while end < len(lines) and _TABLE_LINE.match(lines[end]):
         end += 1
     block = lines[start:end]
-    if len(block) < 2 or not _SEP_LINE.match(block[1]):
+    if len(block) < 2:
         return None
-    return block, end
+    if _SEP_LINE.match(block[1]):
+        return block, end
+
+    # 只接受列数一致的多行管道表格；单行或列数漂移的正文仍按普通文本处理。
+    width = len(_pipe_cells(block[0]))
+    if width < 2 or any(len(_pipe_cells(line)) != width for line in block):
+        return None
+    separator = "| " + " | ".join("---" for _ in range(width)) + " |"
+    return [block[0], separator, *block[1:]], end
 
 
 def _table_image(markdown: str, max_w: int, max_h: int) -> Image.Image | None:
