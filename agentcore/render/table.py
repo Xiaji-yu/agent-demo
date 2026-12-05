@@ -26,7 +26,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from agentcore.render import fonts as fonts_mod
 from agentcore.render.branding import add_brand_bar
-from agentcore.render.style import INK, LINE_SOFT, PAPER
+from agentcore.render.style import INK, LINE_SOFT, PAPER, PAPER_2
 
 logger = logging.getLogger(__name__)
 
@@ -205,10 +205,12 @@ def render_table_png(
     font_path: Path | None = None,
     *,
     show_brand: bool = True,
+    embedded: bool = False,
 ) -> bytes | None:
     """把一个 MD 表格块渲染为 PNG bytes；无可用字体/超规模返回 None。
 
     ``show_brand=False`` 供文字卡片内嵌表格使用：外层已有品牌行，避免双水印。
+    ``embedded=True`` 使用卡片内嵌样式：浅灰表头、无外框，与正文融为一体。
     """
     if font_path is None and not ensure_font_probed():
         return None
@@ -328,9 +330,11 @@ def render_table_png(
         )
         y += title_line_h
 
-    # 表头：墨底纸字（web .chip--ink 的实心表达）
+    # 表头：独立表格用墨底纸字；卡片内嵌表格用浅灰底墨字，减少突兀感。
     y0 = titles_h
-    draw.rectangle([0, y0, total_w, y0 + line_h], fill=INK)
+    header_fill = PAPER_2 if embedded else INK
+    header_text = INK if embedded else PAPER
+    draw.rectangle([0, y0, total_w, y0 + line_h], fill=header_fill)
 
     # 行分隔：数据行之间 1px 弱线（web .tbl td 的 border-bottom）——
     # 不再有斑马纹与竖向网格线
@@ -339,8 +343,9 @@ def render_table_png(
         draw.line([(0, y), (total_w, y)], fill=LINE_SOFT, width=1)
         y += line_h
 
-    # 外框（web .panel：1px 墨线直角）
-    draw.rectangle([0, y0, total_w - 1, total_h - 1], outline=INK, width=1)
+    # 独立表格保留外框；卡片内嵌表格依靠行分隔线，不再贴一层黑框。
+    if not embedded:
+        draw.rectangle([0, y0, total_w - 1, total_h - 1], outline=INK, width=1)
 
     # 文字（表头纸字 + 数据行墨字；左对齐 + 垂直居中；超宽二分截断加省略号）
     y = y0
@@ -351,7 +356,7 @@ def render_table_png(
                 (x + _CELL_PAD_X, y + _CELL_PAD_Y),
                 _fit_text(font, cell, col_w[ci] - 2 * _CELL_PAD_X),
                 font=font,
-                fill=PAPER if ri == 0 else INK,
+                fill=header_text if ri == 0 else INK,
             )
             x += col_w[ci]
         y += line_h

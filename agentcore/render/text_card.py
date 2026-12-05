@@ -52,6 +52,8 @@ GAP = 14
 HEADER_H = 26
 TITLE_SIZE = 30
 TITLE_LINE_H = 44
+HEADING_SIZE = 24
+HEADING_LINE_H = 38
 BODY_SIZE = 19
 BODY_LINE_H = 32
 BODY_PAD_X = 24
@@ -64,6 +66,12 @@ _MAX_PLAIN_COLS = 8
 _CONTROL_RE = re.compile(r"[\x00-\x08\x0e-\x1f\x7f]")
 _PLAIN_COLUMNS = re.compile(r" {2,}")
 _TABLE_SEPARATOR_CELL = re.compile(r"^:?-{2,}:?$")
+_HEADING_RE = re.compile(r"^#{1,6}\s+(.*)$")
+
+
+@dataclass(frozen=True)
+class HeadingBlock:
+    text: str
 
 
 @dataclass(frozen=True)
@@ -202,22 +210,34 @@ def _plain_table_at(lines: list[str], start: int) -> tuple[list[list[str]], int]
     return rows, end
 
 
+def _pipe_cells(line: str) -> list[str]:
+    return [cell.strip() for cell in line.strip().strip("|").split("|")]
+
+
 def _markdown_table_at(lines: list[str], start: int) -> tuple[list[str], int] | None:
-    """识别标准 MD 表格块；结束位置不含后续空行。"""
+    """识别 MD 表格块；模型漏写分隔行时自动补齐，避免伪表格退回正文。"""
     if not _TABLE_LINE.match(lines[start]):
         return None
     end = start
     while end < len(lines) and _TABLE_LINE.match(lines[end]):
         end += 1
     block = lines[start:end]
-    if len(block) < 2 or not _SEP_LINE.match(block[1]):
+    if len(block) < 2:
         return None
-    return block, end
+    if _SEP_LINE.match(block[1]):
+        return block, end
+
+    # 只接受列数一致的多行管道表格；单行或列数漂移的正文仍按普通文本处理。
+    width = len(_pipe_cells(block[0]))
+    if width < 2 or any(len(_pipe_cells(line)) != width for line in block):
+        return None
+    separator = "| " + " | ".join("---" for _ in range(width)) + " |"
+    return [block[0], separator, *block[1:]], end
 
 
 def _table_image(markdown: str, max_w: int, max_h: int) -> Image.Image | None:
     """复用表格渲染器的列宽/护栏，再缩到正文面板宽度。"""
-    png = render_table_png(markdown, show_brand=False)
+    png = render_table_png(markdown, show_brand=False, embedded=True)
     if png is None:
         return None
     with Image.open(io.BytesIO(png)) as source:
@@ -232,10 +252,10 @@ def _table_image(markdown: str, max_w: int, max_h: int) -> Image.Image | None:
 
 def _body_blocks(
     text: str, f_body, max_w: int, max_table_h: int
-) -> list[list[str] | Image.Image]:
-    """正文分块：普通段落保留 CJK 换行，表格换成按列对齐的图片。"""
+) -> list[list[str] | Image.Image | HeadingBlock]:
+    """正文分块：标题、段落与内嵌表格分别排成统一卡片块。"""
     lines = text.split("\n")
-    blocks: list[list[str] | Image.Image] = []
+    blocks: list[list[str] | Image.Image | HeadingBlock] = []
     prose: list[str] = []
 
     def flush_prose() -> None:
@@ -252,6 +272,16 @@ def _body_blocks(
 
     i = 0
     while i < len(lines):
+        heading = _HEADING_RE.match(lines[i].strip())
+        if heading:
+            while prose and not prose[-1].strip():
+                prose.pop()
+            flush_prose()
+            blocks.append(HeadingBlock(heading.group(1).strip()))
+            i += 1
+            while i < len(lines) and not lines[i].strip():
+                i += 1
+            continue
         markdown = _markdown_table_at(lines, i)
         plain = _plain_table_at(lines, i) if markdown is None else None
         if markdown is None and plain is None:
@@ -319,10 +349,17 @@ def _render(
     body_budget = MAX_IMAGE_HEIGHT - fixed
     blocks = _body_blocks(text, f_body, body_w, body_budget - 2 * TABLE_GAP)
 
-    kept: list[list[str] | Image.Image] = []
+    kept: list[list[str] | Image.Image | HeadingBlock] = []
     content_h = 0
     cut_by_height = False
     for block in blocks:
+        if isinstance(block, HeadingBlock):
+            if content_h + HEADING_LINE_H <= body_budget:
+                kept.append(block)
+                content_h += HEADING_LINE_H
+                continue
+            cut_by_height = True
+            break
         if isinstance(block, list):
             block_h = len(block) * BODY_LINE_H
             if content_h + block_h <= body_budget:
@@ -390,7 +427,17 @@ def _render(
     draw.rectangle((PAD, y, PAD + 3, y + body_h), fill=INK)
     cy = y + BODY_PAD_Y - 2
     for block in kept:
-        if isinstance(block, list):
+        if isinstance(block, HeadingBlock):
+            f_heading = font_for(block.text, HEADING_SIZE, bold=True)
+            draw.text(
+                (PAD + BODY_PAD_X, cy),
+                _fit(probe, block.text, f_heading, body_w),
+                font=f_heading,
+                fill=INK,
+                anchor="la",
+            )
+            cy += HEADING_LINE_H
+        elif isinstance(block, list):
             for line in block:
                 draw.text(
                     (PAD + BODY_PAD_X, cy),
@@ -401,8 +448,7 @@ def _render(
                 )
                 cy += BODY_LINE_H
         else:
-            x = PAD + BODY_PAD_X + (body_w - block.width) // 2
-            img.paste(block, (x, cy + TABLE_GAP))
+            img.paste(block, (PAD + BODY_PAD_X, cy + TABLE_GAP))
             cy += block.height + 2 * TABLE_GAP
     y += body_h + GAP
 

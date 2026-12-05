@@ -149,6 +149,54 @@ class TestTableBlocks:
         assert blocks[0] == ["前言", ""]
         assert blocks[-1] == ["", "结语"]
 
+    def test_markdown_headings_become_styled_blocks(self):
+        blocks = tc._body_blocks(
+            "## 基础信息\n\n正文",
+            tc._font(tc.BODY_SIZE),
+            tc.W - 2 * tc.PAD - 2 * tc.BODY_PAD_X,
+            tc.MAX_IMAGE_HEIGHT,
+        )
+        assert blocks == [tc.HeadingBlock("基础信息"), ["正文"]]
+
+    def test_embedded_table_uses_blended_style(self, monkeypatch):
+        seen: list[dict] = []
+        real_render = tc.render_table_png
+
+        def spy(markdown: str, **kwargs):
+            seen.append(kwargs)
+            return real_render(markdown, **kwargs)
+
+        monkeypatch.setattr(tc, "render_table_png", spy)
+        assert tc._table_image(
+            "| 项目 | 数值 |\n| --- | --- |\n| 攻击 | 100 |", 500, 500
+        )
+        assert seen == [{"show_brand": False, "embedded": True}]
+
+    def test_pipe_table_without_separator_is_normalized(self, monkeypatch):
+        seen: list[str] = []
+        real_render = tc.render_table_png
+
+        def spy(markdown: str, **kwargs):
+            seen.append(markdown)
+            return real_render(markdown, **kwargs)
+
+        monkeypatch.setattr(tc, "render_table_png", spy)
+        table = "| 项目 | 数值 |\n| 最大生命值 | 350000 |\n| 攻击力 | 1500 |"
+        blocks = tc._body_blocks(
+            f"基础数值\n{table}",
+            tc._font(tc.BODY_SIZE),
+            tc.W - 2 * tc.PAD - 2 * tc.BODY_PAD_X,
+            tc.MAX_IMAGE_HEIGHT,
+        )
+        assert seen == [
+            "| 项目 | 数值 |\n| --- | --- |\n| 最大生命值 | 350000 |\n| 攻击力 | 1500 |"
+        ]
+        assert any(isinstance(block, Image.Image) for block in blocks)
+
+    def test_pipe_lines_with_drifting_columns_stay_prose(self):
+        lines = ["| 项目 | 数值 |", "| 攻击 | 100 | 备注 |"]
+        assert tc._markdown_table_at(lines, 0) is None
+
     def test_real_group_content_renders_with_aligned_table(self, monkeypatch):
         seen: list[str] = []
         real_render = tc.render_table_png

@@ -11,6 +11,7 @@ import io
 from PIL import Image
 
 from agentcore.render.branding import BRAND_HEIGHT
+from agentcore.render.style import INK, PAPER, PAPER_2
 from agentcore.render.table import render_table_png, split_tables
 
 TABLE = """| 职业 | 圣聆初雪 | 结城理 |
@@ -233,6 +234,18 @@ class TestTitleRows:
         assert (203, 201, 195) in set(img.getdata())  # 行分隔弱线 #cbc9c3
         assert (44, 62, 80) not in mid  # 旧 #2C3E50 深蓝表头不得残留
         assert (245, 246, 250) not in set(img.getdata())  # 旧 #F5F6FA 斑马纹不得残留
+
+    def test_embedded_style_blends_into_card(self):
+        embedded = Image.open(
+            io.BytesIO(render_table_png(TABLE, show_brand=False, embedded=True))
+        ).convert("RGB")
+        standalone = Image.open(
+            io.BytesIO(render_table_png(TABLE, show_brand=False))
+        ).convert("RGB")
+        assert embedded.getpixel((0, 0)) == PAPER_2
+        assert embedded.getpixel((0, embedded.height - 1)) == PAPER
+        assert standalone.getpixel((0, 0)) == INK
+        assert standalone.getpixel((0, standalone.height - 1)) == INK
 
 
 # ==========================================================================
