@@ -12,7 +12,11 @@ from PIL import Image
 
 from agentcore.render.branding import BRAND_HEIGHT
 from agentcore.render.style import INK, PAPER, PAPER_2
-from agentcore.render.table import render_table_png, split_tables
+from agentcore.render.table import (
+    compact_key_value_table,
+    render_table_png,
+    split_tables,
+)
 
 TABLE = """| 职业 | 圣聆初雪 | 结城理 |
 |---|---|---|
@@ -69,6 +73,30 @@ class TestSplitTables:
 
     def test_empty_text(self):
         assert split_tables("") == ([], "")
+
+
+class TestCompactKeyValueTable:
+    TABLE = (
+        "| 项目 | 内容 |\n| --- | --- |\n"
+        "| 名称 | 示例 |\n| 索引 | EX |\n| 地位 | 领袖 |\n"
+        "| 伤害 | 物理 |\n| 攻击 | 远程 |\n| 行动 | 地面 |"
+    )
+
+    def test_pairs_two_rows_into_four_columns(self):
+        compact = compact_key_value_table(self.TABLE, max_width=1200)
+        assert "| 项目 | 内容 | 项目 | 内容 |" in compact
+        assert "| 名称 | 示例 | 索引 | EX |" in compact
+        assert "| 地位 | 领袖 | 伤害 | 物理 |" in compact
+        assert "| 攻击 | 远程 | 行动 | 地面 |" in compact
+
+    def test_keeps_original_when_width_is_too_small(self):
+        assert compact_key_value_table(self.TABLE, max_width=80) == self.TABLE
+
+    def test_does_not_compact_non_two_column_table(self):
+        table = "| 属性 | 级别0 | 级别1 |\n| --- | --- | --- |\n" + "\n".join(
+            f"| 项目{i} | {i} | {i + 1} |" for i in range(6)
+        )
+        assert compact_key_value_table(table, max_width=1200) == table
 
 
 class TestRenderTablePng:

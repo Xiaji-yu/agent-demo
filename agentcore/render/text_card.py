@@ -35,7 +35,12 @@ from agentcore.render.branding import draw_brand_label
 from agentcore.render.fonts import ensure_font_probed, font_for
 from agentcore.render.fonts import font as _font
 from agentcore.render.style import INK, INK_SOFT, MUTED, PAPER, hatch
-from agentcore.render.table import _SEP_LINE, _TABLE_LINE, render_table_png
+from agentcore.render.table import (
+    _SEP_LINE,
+    _TABLE_LINE,
+    compact_key_value_table,
+    render_table_png,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -237,7 +242,11 @@ def _markdown_table_at(lines: list[str], start: int) -> tuple[list[str], int] | 
 
 def _table_image(markdown: str, max_w: int, max_h: int) -> Image.Image | None:
     """复用表格渲染器的列宽/护栏，再缩到正文面板宽度。"""
-    png = render_table_png(markdown, show_brand=False, embedded=True)
+    png = render_table_png(
+        compact_key_value_table(markdown, max_w),
+        show_brand=False,
+        embedded=True,
+    )
     if png is None:
         return None
     with Image.open(io.BytesIO(png)) as source:
