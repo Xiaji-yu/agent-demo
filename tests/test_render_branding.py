@@ -193,4 +193,4 @@ def test_text_card_embedded_table_suppresses_inner_brand(monkeypatch):
 
     monkeypatch.setattr(text_card, "render_table_png", spy)
     assert text_card._table_image(TABLE, 500, 500) is not None
-    assert seen == [{"show_brand": False}]
+    assert seen == [{"show_brand": False, "embedded": True}]
