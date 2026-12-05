@@ -158,6 +158,21 @@ class TestTableBlocks:
         )
         assert blocks == [tc.HeadingBlock("基础信息"), ["正文"]]
 
+    def test_embedded_table_compacts_key_value_rows(self, monkeypatch):
+        seen: list[tuple[str, int]] = []
+        real_compact = tc.compact_key_value_table
+
+        def spy(markdown: str, max_width: int):
+            seen.append((markdown, max_width))
+            return real_compact(markdown, max_width)
+
+        monkeypatch.setattr(tc, "compact_key_value_table", spy)
+        table = "| 项目 | 内容 |\n| --- | --- |\n" + "\n".join(
+            f"| 项目{i} | 值{i} |" for i in range(6)
+        )
+        assert tc._table_image(table, 500, 500) is not None
+        assert seen == [(table, 500)]
+
     def test_embedded_table_uses_blended_style(self, monkeypatch):
         seen: list[dict] = []
         real_render = tc.render_table_png

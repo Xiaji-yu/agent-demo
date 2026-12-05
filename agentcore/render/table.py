@@ -200,6 +200,39 @@ def _fit_text(font: ImageFont.FreeTypeFont, text: str, max_w: int) -> str:
     return (text[:lo] + "…") if lo > 0 else "…"
 
 
+def compact_key_value_table(table_md: str, max_width: int) -> str:
+    """两列键值表行数较多时，按两行一组压成四列；放不下则原样返回。"""
+    titles, rows = _parse_rows(table_md)
+    if max_width <= 0 or len(rows) < 6 or any(len(row) != 2 for row in rows):
+        return table_md
+    header, data = rows[0], rows[1:]
+    if any(not row[0] or not row[1] for row in data):
+        return table_md
+
+    compact = [header + header]
+    for index in range(0, len(data), 2):
+        left = data[index]
+        right = data[index + 1] if index + 1 < len(data) else ["", ""]
+        compact.append(left + right)
+
+    try:
+        font = _load_table_font(compact, _BASE_FONT_SIZE)
+    except Exception:
+        return table_md
+    width = sum(
+        max(_text_w(font, row[col]) for row in compact) + 2 * _CELL_PAD_X
+        for col in range(4)
+    )
+    if width > max_width:
+        return table_md
+
+    lines = [f"# {title}" for title in titles]
+    lines.append("| " + " | ".join(compact[0]) + " |")
+    lines.append("| " + " | ".join("---" for _ in range(4)) + " |")
+    lines.extend("| " + " | ".join(row) + " |" for row in compact[1:])
+    return "\n".join(lines)
+
+
 def render_table_png(
     table_md: str,
     font_path: Path | None = None,
