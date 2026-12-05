@@ -1,4 +1,6 @@
 # agent-demo 功能评审报告：长回复分层投递 + 出站节流
+> 项目已于 1.1.0 更名为 YunBot；下文旧路径/命令为历史证据
+
 
 **评审范围**：`8482eb3..19aff9f`（新增 `plugins/qq_agent_adapter/outbound.py`，改 `matcher.py` / `sink.py` / `README.md` / `.env.example` / `tests/`）
 **评审日期**：2026-09-11

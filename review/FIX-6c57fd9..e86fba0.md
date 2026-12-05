@@ -1,4 +1,6 @@
 # agent-demo 修复记录（对应 REVIEW-6c57fd9..e86fba0.md）
+> 项目已于 1.1.0 更名为 YunBot；下文旧路径/命令为历史证据
+
 
 **修复范围**：`REVIEW-6c57fd9..e86fba0.md` 中全部 High / Medium / Low 结论
 **验证方式**：全量 pytest + 每条安全结论的端到端攻击复现（修复前可复现、修复后被阻断）

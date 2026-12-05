@@ -16,8 +16,8 @@
 set -euo pipefail
 
 MIRROR_HOST="${MIRROR_HOST:-${NAS_HOST:-nas-backup}}"
-MIRROR_ROOT="${MIRROR_ROOT:-${NAS_ROOT:-/vol1/1000/backup/agent-demo}}"
-SRC="${SRC:-/home/xiaji/code/agent-demo/data}"
+MIRROR_ROOT="${MIRROR_ROOT:-${NAS_ROOT:-/vol1/1000/backup/yunbot}}"
+SRC="${SRC:-/home/xiaji/code/yunbot/data}"
 KEEP_DAYS="${KEEP_DAYS:-30}"
 MAX_GB="${MAX_GB:-0}"
 WAL_ONLY="${WAL_ONLY:-0}"

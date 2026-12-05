@@ -1,5 +1,5 @@
 [Unit]
-Description=Daily mirror agent-demo backups to VPS over WireGuard
+Description=Daily mirror yunbot backups to VPS over WireGuard
 
 [Timer]
 # 03:30 产 dump → 03:45 推 NAS → 03:50 推 VPS，互不阻塞；

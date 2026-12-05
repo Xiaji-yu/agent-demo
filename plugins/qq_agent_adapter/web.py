@@ -2116,7 +2116,7 @@ input,button{font:inherit;color:inherit}
   .hdr__sub{display:none}
   .btn.back-btn{display:inline-flex;margin:0 0 14px;text-decoration:none}
   /* 手机 header 三列要塞下品牌/状态/退出：字号随视口收，品牌名不换行
-     （390px 下原来 "AGENT-DEMO" 被挤成两行、状态与按钮互相顶着） */
+     （390px 下原来 "YunBot" 被挤成两行、状态与按钮互相顶着） */
   .hdr__in{gap:8px}
   .hdr__brand{gap:8px;flex:0 1 auto}
   .hdr__name{font-size:clamp(11px,3.2vw,12px);letter-spacing:.1em;white-space:nowrap}
@@ -2160,7 +2160,7 @@ input,button{font:inherit;color:inherit}
   <div class="wrap hdr__in">
     <div class="hdr__brand">
       <span class="hdr__mark">&#9670;</span>
-      <span class="hdr__name">AGENT-DEMO</span>
+      <span class="hdr__name">YunBot</span>
       <span class="mono hdr__sub">CONTROL / OVERVIEW · SETTINGS</span>
     </div>
     <div class="hdr__right mono" id="hdrStatus">&mdash;</div>
@@ -2171,7 +2171,7 @@ input,button{font:inherit;color:inherit}
 
 <!-- 登录门：全屏面板 + 四角准星 + 侧刻度尺 + 延伸线（对位标记语言，版式参照 xiaji-home） -->
 <div id="login" class="gate">
-  <div class="gate__tag mono">&#9679; AGENT-DEMO</div>
+  <div class="gate__tag mono">&#9679; YunBot</div>
   <div class="gate__tag gate__tag--r mono">PRIVATE AREA &middot; 内部</div>
   <span class="gate__foot mono">QQ BOT AGENT &middot; CONTROL</span>
   <span class="gate__foot gate__foot--r mono">&#9679; SECURED &middot; TOKEN 认证</span>

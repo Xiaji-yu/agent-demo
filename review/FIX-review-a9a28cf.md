@@ -1,4 +1,6 @@
 # FIX — 上游 a9a28cf 遗留项 + 本 fork 差异面修复
+> 项目已于 1.1.0 更名为 YunBot；下文旧路径/命令为历史证据
+
 
 > 评审来源：[REVIEW-upstream-a9a28cf.md](REVIEW-upstream-a9a28cf.md)
 > 分支：`fix/hardening-review-a9a28cf`（从 `fix/guest-mode-p0` 的未提交 WIP 基线上切出；**未 commit、未 push**）。

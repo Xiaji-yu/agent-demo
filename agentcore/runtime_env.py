@@ -72,7 +72,7 @@ def _cgroup_container_id() -> str:
     for entry in cgroup_text().split():
         # 形态一：`/docker/<id>`（v1 平铺，或 `/docker/<id>/init` 这类嵌套）。
         # 必须取 `/docker/` 之后的**第一段**：取末段的话嵌套形态会返回 `init` /
-        # `agent-demo.service`，docker_ctrl 的「拒操作自身容器」自保护静默失效
+        # `yunbot.service`，docker_ctrl 的「拒操作自身容器」自保护静默失效
         # （M3 回归，REVIEW-4d5c1b8..63f9444——2026-10-26 提取本函数时引入）。
         if "/docker/" in entry:
             seg = _strip_docker_affixes(entry.split("/docker/", 1)[1].split("/")[0])

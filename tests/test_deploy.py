@@ -121,14 +121,14 @@ class TestUnitRendering:
 
     def test_absolute_paths_and_no_secrets(self):
         unit = deploy.render_unit(
-            Path("/srv/agent-demo"), Path("/srv/agent-demo/.venv/bin/python")
+            Path("/srv/yunbot"), Path("/srv/yunbot/.venv/bin/python")
         )
-        assert "WorkingDirectory=/srv/agent-demo\n" in unit
-        assert "EnvironmentFile=/srv/agent-demo/.env\n" in unit
-        assert "ExecStart=/srv/agent-demo/.venv/bin/python bot.py\n" in unit
+        assert "WorkingDirectory=/srv/yunbot\n" in unit
+        assert "EnvironmentFile=/srv/yunbot/.env\n" in unit
+        assert "ExecStart=/srv/yunbot/.venv/bin/python bot.py\n" in unit
         # M10（REVIEW-1e0f5ae..a0a6bb4）：``-`` 前缀容许 data/ 缺席（fresh clone
         # 首启不被 mount namespace 搭建失败卡死）
-        assert "ReadWritePaths=-/srv/agent-demo/data\n" in unit
+        assert "ReadWritePaths=-/srv/yunbot/data\n" in unit
         assert "Restart=always" in unit  # /reboot 执行链末端依赖它
         for secret in ("API_KEY", "BASE_URL", "TOKEN", "PASSWORD"):
             assert secret not in unit, (

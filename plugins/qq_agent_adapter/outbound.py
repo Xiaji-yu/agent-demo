@@ -48,6 +48,7 @@ import re
 import time
 from collections import deque
 
+from agentcore import identity
 from agentcore.render.table import render_table_png, split_tables
 
 logger = logging.getLogger(__name__)
@@ -189,7 +190,7 @@ def table_to_image_enabled() -> bool:
 
 def bot_nickname() -> str:
     """合并转发节点的显示名（必须用 bot 自己的身份，伪造他人是明确的风控点）。"""
-    return (os.getenv("AGENT_BOT_NICKNAME") or "").strip() or "助手"
+    return identity.bot_display_name()
 
 
 # ---------------------------------------------------------------------------

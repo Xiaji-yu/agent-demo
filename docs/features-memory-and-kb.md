@@ -48,7 +48,7 @@ EMBEDDING_TIMEOUT=30      # 单次请求超时（秒）；纯 CPU 推理必须�
 - **记忆只从用户本人的话里抽取**：引用/转发围栏内是**别人**说的话，不会被抽成该用户的事实（线上实测：引用里群友自述的海外/留学背景被整段入库）；@ 消息里的其他群成员以 `[@群名片(QQ:号)]`（查不到名字时 `[@QQ:号]`）占位符进入上下文，模型能看见「艾特了谁」
 - **维度一致** → 不需要迁移，两条路任选：
   1. **不管它（推荐）**：旧记忆随新事实逐步稀释，过渡期召回略差，无需任何操作
-  2. **清空重积累**：`docker exec -it agent-demo-db-1 psql -U qqagent -d qqagent -c "DELETE FROM facts;"`（丢掉已积累事实，重新告诉它）
+  2. **清空重积累**：`docker exec -it yunbot-db-1 psql -U qqagent -d qqagent -c "DELETE FROM facts;"`（丢掉已积累事实，重新告诉它）
 - **维度不一致** → 必须走上面的 `AGENT_MIGRATE_VECTOR=1` 迁移，且会**清空** facts/kb_chunks
 - embedding 远程故障的分诊（评审复盘 P1 落地）：
   - **429 限流 / 5xx / 超时 / 断连** → **退避重试**（默认重试 5 次、间隔按

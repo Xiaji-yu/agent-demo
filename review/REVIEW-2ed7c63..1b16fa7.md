@@ -1,4 +1,6 @@
 # agent-demo 近期 Commit 评审报告
+> 项目已于 1.1.0 更名为 YunBot；下文旧路径/命令为历史证据
+
 
 **评审范围**：2ed7c63..1b16fa7（10 个 commit：98242dc 上轮评审修复 → c8fd03f 小黑盒技能 → 2cf793f trigger-miss 入库 → d1248c1 merge → 624e61b 顶层「模型/人格」标签 → 5c66590 merge → 3cb1d40 groupstats NUL 修复 → 8af2cd9 人格表单轮询 → 81d20ae merge → 1b16fa7 群人格）+ **未提交预审**（归档时点 13 修改 + 1 untracked：群人格后续 PERSONAS_DEFAULT/DeepSeek.md + **评审期间新增的 embedding/搜索凭据 web 可配**〔settings_spec/web/AGENTS/BACKLOG/README/test_web〕）
 **评审日期**：2026-10-21

@@ -25,6 +25,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 from agentcore.render import fonts as fonts_mod
+from agentcore.render.branding import add_brand_bar
 from agentcore.render.style import INK, LINE_SOFT, PAPER
 
 logger = logging.getLogger(__name__)
@@ -199,8 +200,16 @@ def _fit_text(font: ImageFont.FreeTypeFont, text: str, max_w: int) -> str:
     return (text[:lo] + "…") if lo > 0 else "…"
 
 
-def render_table_png(table_md: str, font_path: Path | None = None) -> bytes | None:
-    """把一个 MD 表格块渲染为 PNG bytes；无可用字体/超规模返回 None。"""
+def render_table_png(
+    table_md: str,
+    font_path: Path | None = None,
+    *,
+    show_brand: bool = True,
+) -> bytes | None:
+    """把一个 MD 表格块渲染为 PNG bytes；无可用字体/超规模返回 None。
+
+    ``show_brand=False`` 供文字卡片内嵌表格使用：外层已有品牌行，避免双水印。
+    """
     if font_path is None and not ensure_font_probed():
         return None
     titles, rows = _parse_rows(table_md)
@@ -347,6 +356,8 @@ def render_table_png(table_md: str, font_path: Path | None = None) -> bytes | No
             x += col_w[ci]
         y += line_h
 
+    if show_brand:
+        img = add_brand_bar(img, pad=_CELL_PAD_X)
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return buf.getvalue()

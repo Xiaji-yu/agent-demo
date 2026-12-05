@@ -501,7 +501,7 @@ class TestL16SandboxHome:
 
     def test_preexisting_unsafe_dir_falls_back_to_random(self, tmp_path, monkeypatch):
         """预创建 0777 的同名目录：runner 必须改用随机新目录而非共享目录。"""
-        shared = tmp_path / "agent-demo-sandbox-home"
+        shared = tmp_path / "yunbot-sandbox-home"
         shared.mkdir()
         os.chmod(shared, 0o777)
         monkeypatch.setattr(R.tempfile, "tempdir", str(tmp_path))
@@ -509,19 +509,19 @@ class TestL16SandboxHome:
         home = R._sandbox_home()
 
         assert home != shared
-        assert home.name.startswith("agent-demo-sandbox-home-")
+        assert home.name.startswith("yunbot-sandbox-home-")
         assert home.is_dir()
         assert home.stat().st_mode & 0o777 == 0o700
 
     def test_fresh_dir_uses_fixed_path(self, tmp_path, monkeypatch):
         monkeypatch.setattr(R.tempfile, "tempdir", str(tmp_path))
         home = R._sandbox_home()
-        assert home == tmp_path / "agent-demo-sandbox-home"
+        assert home == tmp_path / "yunbot-sandbox-home"
         assert home.stat().st_mode & 0o777 == 0o700
 
     def test_safe_existing_dir_reused(self, tmp_path, monkeypatch):
         monkeypatch.setattr(R.tempfile, "tempdir", str(tmp_path))
-        shared = tmp_path / "agent-demo-sandbox-home"
+        shared = tmp_path / "yunbot-sandbox-home"
         shared.mkdir()
         os.chmod(shared, 0o700)
         assert R._sandbox_home() == shared

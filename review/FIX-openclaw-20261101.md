@@ -1,4 +1,6 @@
 # FIX-openclaw-20261101 — 第三步（OpenClaw 化）整体合并方案
+> 项目已于 1.1.0 更名为 YunBot；下文旧路径/命令为历史证据
+
 
 > 2026-11-01 · 对应 [AC-group-guest-mode.md](AC-group-guest-mode.md) P1–P4 全部完成。
 > 本文是**合并方案/交付说明**：做了什么、改了哪些不变量、如何验证与回滚、与

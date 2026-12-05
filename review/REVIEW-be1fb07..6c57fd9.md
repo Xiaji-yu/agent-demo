@@ -1,4 +1,6 @@
 # agent-demo 近 10 个 Commit 评审汇总报告
+> 项目已于 1.1.0 更名为 YunBot；下文旧路径/命令为历史证据
+
 
 评审范围:`be1fb07..6c57fd9`(沙箱工作区 → 共享工作区重构 → matcher 修复 → 图片提取下载 → data-URI vision → 防抖合并 → 图片缓冲 → 引用/转发解析 → URL 直传 → 容错加固),HEAD = 6c57fd9,测试基线 168 passed。
 评审方式:既有报告《REVIEW-f6f749b..6c57fd9.md》覆盖后 5 个 commit;本次 workflow 补前 5 个 commit 的逐 commit 并行评审(5 agent)+ 跨全部 10 个 commit 的集成评审(1 agent),所有可疑点均经仓库 venv 实测复现。本文编号承接既有报告(H1/H2、M1-M14、L1-L8),新发现从 H3/M15/L9 起编。

@@ -284,15 +284,13 @@ class TestSchemaSidecarNaming:
     def test_encrypted_sidecar_uses_decrypted_name(self, tmp_path):
         assert (
             db_backup._schema_sidecar_path(
-                tmp_path / "agent-demo-2026-10-24.sql.gz.age"
+                tmp_path / "yunbot-2026-10-24.sql.gz.age"
             ).name
-            == "agent-demo-2026-10-24.sql.gz.schema.json"
+            == "yunbot-2026-10-24.sql.gz.schema.json"
         )
         assert (
-            db_backup._schema_sidecar_path(
-                tmp_path / "agent-demo-2026-10-24.sql.gz"
-            ).name
-            == "agent-demo-2026-10-24.sql.gz.schema.json"
+            db_backup._schema_sidecar_path(tmp_path / "yunbot-2026-10-24.sql.gz").name
+            == "yunbot-2026-10-24.sql.gz.schema.json"
         )
 
     def test_sidecar_written_for_encrypted_read_by_decrypted_path(self, tmp_path):
@@ -498,7 +496,7 @@ class TestPartFileHardening:
 
         from agentcore.backup.db_backup import _backup_path
 
-        path = _backup_path(tmp_path, "agent-demo", ".jsonl.gz")
+        path = _backup_path(tmp_path, "yunbot", ".jsonl.gz")
         part = Path(f"{path}.part")
         part.touch(mode=0o600)
         assert os.stat(part).st_mode & 0o777 == 0o600
@@ -624,11 +622,11 @@ class TestPartFileHardening:
 
         from agentcore.backup import db_backup as b
 
-        stale = tmp_path / "agent-demo-20990101-000000.jsonl.gz.part"
+        stale = tmp_path / "yunbot-20990101-000000.jsonl.gz.part"
         stale.write_bytes(b"partial")
         old = _t.time() - 7 * 3600
         os.utime(stale, (old, old))
-        fresh_marker = tmp_path / "agent-demo-20990102-000000.jsonl.gz.part"
+        fresh_marker = tmp_path / "yunbot-20990102-000000.jsonl.gz.part"
         fresh_marker.write_bytes(b"just-started")
 
         monkeypatch.setattr(b, "list_backups", lambda *a, **k: [])
@@ -729,7 +727,7 @@ class TestAgeEncryption:
 
     @pytest.mark.asyncio
     async def test_restore_refuses_encrypted_with_instructions(self, tmp_path):
-        p = tmp_path / "agent-demo-2026-10-24.sql.gz.age"
+        p = tmp_path / "yunbot-2026-10-24.sql.gz.age"
         p.write_bytes(b"age-encryption.org/v1\n")
         with pytest.raises(RuntimeError, match="解密"):
             await db_backup.restore_database("postgresql://u:p@127.0.0.1:5432/db", p)
@@ -901,7 +899,7 @@ class TestRestoreSqlNoDeadlock:
 
         with pytest.raises(RuntimeError) as ei:
             B._restore_sql(
-                "postgresql://u:S3cr3t!pw@h:5432/agent_demo_scratch", dump, False
+                "postgresql://u:S3cr3t!pw@h:5432/yunbot_scratch", dump, False
             )
         assert "S3cr3t!pw" not in str(ei.value)
         assert "PGPASSWORD" not in str(ei.value)
@@ -953,7 +951,7 @@ class TestRestoreSqlNoDeadlock:
         try:
             with pytest.raises(RuntimeError, match="恢复超时"):
                 B._restore_sql(
-                    "postgresql://u:S3cr3t!pw@h:5432/agent_demo_scratch", dump, False
+                    "postgresql://u:S3cr3t!pw@h:5432/yunbot_scratch", dump, False
                 )
             assert read_started.is_set()
         finally:
@@ -1018,7 +1016,7 @@ def _mock_bin(
     return tmp_path / "mock.log"
 
 
-def _fresh_dump(dir_path: Path, name="agent-demo-2026-10-23.sql.gz"):
+def _fresh_dump(dir_path: Path, name="yunbot-2026-10-23.sql.gz"):
     """造一份「新鲜」的 dump + sidecar（新鲜度闸门 <30h）。"""
     dir_path.mkdir(parents=True, exist_ok=True)
     dump = dir_path / name
@@ -1041,7 +1039,7 @@ class TestMirrorScriptGuards:
             _fresh_dump(src_dir / "backups")
         monkeypatch.setenv("SRC", str(src_dir))
         monkeypatch.setenv("MIRROR_HOST", "nas-backup")
-        monkeypatch.setenv("MIRROR_ROOT", "/vol1/backup/agent-demo")
+        monkeypatch.setenv("MIRROR_ROOT", "/vol1/backup/yunbot")
         for k, v in env.items():
             monkeypatch.setenv(k, v)
         if remote_seed:
@@ -1061,7 +1059,7 @@ class TestMirrorScriptGuards:
         """正常跑通：远端校验 ok，且 ssh 目标以 `--` 分隔（选项注入面收口）。"""
         proc, log = self._run(tmp_path, monkeypatch, {"MAX_GB": "0"})
         assert proc.returncode == 0, proc.stdout + proc.stderr
-        assert "ok: agent-demo" in proc.stdout
+        assert "ok: yunbot" in proc.stdout
         hosts = [
             ln.split("=", 1)[1]
             for ln in log.read_text(encoding="utf-8").splitlines()
@@ -1101,7 +1099,7 @@ class TestMirrorScriptGuards:
                 "PATH": os.environ["PATH"],
                 "SRC": str(src_dir),
                 "MIRROR_HOST": "vps-backup",
-                "MIRROR_ROOT": "/srv/backup/agent-demo",
+                "MIRROR_ROOT": "/srv/backup/yunbot",
                 "REQUIRE_PRIVATE_IP": "1",
                 "MOCK_LOG": str(tmp_path / "mock.log"),
                 "MOCK_REMOTE_DIR": str(tmp_path / "remote"),
@@ -1118,7 +1116,7 @@ class TestMirrorScriptGuards:
         _fresh_dump(src_dir / "backups")
         remote = tmp_path / "remote" / "backups"
         remote.mkdir(parents=True)
-        (remote / "agent-demo-2026-10-23.sql.gz").write_bytes(b"SQLDUMP")  # 无 sidecar
+        (remote / "yunbot-2026-10-23.sql.gz").write_bytes(b"SQLDUMP")  # 无 sidecar
         proc = subprocess.run(
             ["bash", self.SCRIPT],
             capture_output=True,
@@ -1128,7 +1126,7 @@ class TestMirrorScriptGuards:
                 "PATH": os.environ["PATH"],
                 "SRC": str(src_dir),
                 "MIRROR_HOST": "nas-backup",
-                "MIRROR_ROOT": "/vol1/backup/agent-demo",
+                "MIRROR_ROOT": "/vol1/backup/yunbot",
                 "MOCK_LOG": str(tmp_path / "mock.log"),
                 "MOCK_REMOTE_DIR": str(tmp_path / "remote"),
             },
@@ -1143,7 +1141,7 @@ class TestMirrorScriptGuards:
         src_dir = tmp_path / "src"
         dumps = src_dir / "backups"
         dumps.mkdir(parents=True)
-        j = dumps / "agent-demo-2026-10-23.jsonl.gz"
+        j = dumps / "yunbot-2026-10-23.jsonl.gz"
         j.write_bytes(b"JSONLDUMP")
         remote = tmp_path / "remote" / "backups"
         _fresh_dump(remote)
@@ -1156,7 +1154,7 @@ class TestMirrorScriptGuards:
                 "PATH": os.environ["PATH"],
                 "SRC": str(src_dir),
                 "MIRROR_HOST": "nas-backup",
-                "MIRROR_ROOT": "/vol1/backup/agent-demo",
+                "MIRROR_ROOT": "/vol1/backup/yunbot",
                 "MOCK_LOG": str(tmp_path / "mock.log"),
                 "MOCK_REMOTE_DIR": str(tmp_path / "remote"),
             },
@@ -1235,7 +1233,7 @@ class TestUsbScriptGuards:
         usb.mkdir(parents=True)
         proc, _ = self._run(tmp_path, monkeypatch, src, usb, mount_ok=True)
         assert proc.returncode == 0, proc.stdout + proc.stderr
-        dest = usb / f"agent-demo-{__import__('datetime').date.today():%Y-%m-%d}"
+        dest = usb / f"yunbot-{__import__('datetime').date.today():%Y-%m-%d}"
         assert (dest / "MANIFEST.sha256").is_file()
         assert (dest / "db.sql.gz").is_file()
         assert (dest / ".env").is_file()
@@ -1259,7 +1257,7 @@ class TestUsbScriptGuards:
         usb.mkdir(parents=True)
         proc, _ = self._run(tmp_path, monkeypatch, src, usb, mount_ok=True)
         assert proc.returncode == 0, proc.stdout + proc.stderr
-        dest = usb / f"agent-demo-{__import__('datetime').date.today():%Y-%m-%d}"
+        dest = usb / f"yunbot-{__import__('datetime').date.today():%Y-%m-%d}"
         backed = dest / "data" / "cron" / "jobs.json"
         assert backed.is_file(), "jobs.json 必须真的被复制进备份包"
         assert json.loads(backed.read_text(encoding="utf-8"))["version"] == 1
@@ -1286,7 +1284,7 @@ class TestUsbScriptGuards:
         assert proc.returncode != 0
         out = proc.stdout + proc.stderr
         assert "既没有 .env 也没有 config/agent.json" in out
-        dest = usb / f"agent-demo-{__import__('datetime').date.today():%Y-%m-%d}"
+        dest = usb / f"yunbot-{__import__('datetime').date.today():%Y-%m-%d}"
         assert not dest.exists(), "缺必含文件不得落当天目录"
 
     def test_json_deployment_bundle_carries_agent_json(self, monkeypatch, tmp_path):
@@ -1308,7 +1306,7 @@ class TestUsbScriptGuards:
         usb.mkdir(parents=True)
         proc, _ = self._run(tmp_path, monkeypatch, src, usb, mount_ok=True)
         assert proc.returncode == 0, proc.stdout + proc.stderr
-        dest = usb / f"agent-demo-{__import__('datetime').date.today():%Y-%m-%d}"
+        dest = usb / f"yunbot-{__import__('datetime').date.today():%Y-%m-%d}"
         assert (dest / "config" / "agent.json").is_file()
         assert (dest / "config" / "agent.env").is_file()
         # 必含清单里必须有它，否则 MANIFEST 自洽校验照样全绿（M15 的教训）
@@ -1337,7 +1335,7 @@ class TestUsbScriptGuards:
         usb.mkdir(parents=True)
         proc, _ = self._run(tmp_path, monkeypatch, src, usb, mount_ok=True)
         assert proc.returncode == 0, proc.stdout + proc.stderr
-        dest = usb / f"agent-demo-{__import__('datetime').date.today():%Y-%m-%d}"
+        dest = usb / f"yunbot-{__import__('datetime').date.today():%Y-%m-%d}"
         assert (dest / "data" / "2fa-secret.json").is_file()
         assert (dest / "data" / "llm-providers.json").is_file()
         assert (dest / "data" / "search-providers.json").is_file()
@@ -1353,7 +1351,7 @@ class TestUsbScriptGuards:
         usb.mkdir(parents=True)
         proc, _ = self._run(tmp_path, monkeypatch, src, usb, mount_ok=True)
         assert proc.returncode == 0, proc.stdout + proc.stderr
-        dest = usb / f"agent-demo-{__import__('datetime').date.today():%Y-%m-%d}"
+        dest = usb / f"yunbot-{__import__('datetime').date.today():%Y-%m-%d}"
         assert (dest / "data" / "2fa-secret.json").is_file()
 
     def test_missing_state_file_warns(self, monkeypatch, tmp_path):
@@ -1380,7 +1378,7 @@ class TestUsbScriptGuards:
         usb.mkdir(parents=True)
         proc, _ = self._run(tmp_path, monkeypatch, src, usb, mount_ok=True)
         assert proc.returncode == 0, proc.stdout + proc.stderr
-        dest = usb / f"agent-demo-{__import__('datetime').date.today():%Y-%m-%d}"
+        dest = usb / f"yunbot-{__import__('datetime').date.today():%Y-%m-%d}"
         assert (dest / "config.yaml").is_file()
 
     def test_missing_config_yaml_fails_loud(self, monkeypatch, tmp_path):
@@ -1417,7 +1415,8 @@ class TestUsbScriptGuards:
         # 9 份历史：mtime 从旧到新；最后一份是「当天」（时钟回拨场景里它的名字
         # 日期最大但 mtime 若被设旧，名字排序会优先删它）
         for i in range(9):
-            d = usb / f"agent-demo-2026-10-{i + 10:02d}"
+            prefix = "agent-demo" if i == 0 else "yunbot"
+            d = usb / f"{prefix}-2026-10-{i + 10:02d}"
             d.mkdir()
             (d / "marker").write_text(str(i), encoding="utf-8")
             stamp = (today - dt.timedelta(days=20 - i)).strftime("%Y%m%d%H%M")
@@ -1425,11 +1424,13 @@ class TestUsbScriptGuards:
         proc, _ = self._run(tmp_path, monkeypatch, src, usb, mount_ok=True)
         assert proc.returncode == 0, proc.stdout + proc.stderr
         remaining = sorted(
-            p.name for p in usb.iterdir() if p.name.startswith("agent-demo-20")
+            p.name
+            for p in usb.iterdir()
+            if p.name.startswith(("yunbot-20", "agent-demo-20"))
         )
         # KEEP=8：共 10 份（9 旧 + 当天）→ 删 mtime 最旧 2 份、留 8 份
         assert "agent-demo-2026-10-10" not in remaining
-        assert "agent-demo-2026-10-11" not in remaining
-        assert "agent-demo-2026-10-18" in remaining  # mtime 较新，必须留
+        assert "yunbot-2026-10-11" not in remaining
+        assert "yunbot-2026-10-18" in remaining  # mtime 较新，必须留
         assert len(remaining) == 8  # 7 旧 + 当天
-        assert f"agent-demo-{today:%Y-%m-%d}" in remaining
+        assert f"yunbot-{today:%Y-%m-%d}" in remaining

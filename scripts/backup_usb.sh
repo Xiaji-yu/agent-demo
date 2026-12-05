@@ -2,7 +2,7 @@
 # 把完整冷备包（PG dump + 配置 + 人格 + 运行态）写到 U 盘，每周由 systemd timer 调用。
 #
 # 边界：
-# - 只写 $USB_ROOT/agent-demo-YYYY-MM-DD/，只清理同格式的旧目录，U 盘上其他文件一概不碰；
+# - 只写 $USB_ROOT/yunbot-YYYY-MM-DD/，轮转兼容 agent-demo-* 旧目录，U 盘上其他文件一概不碰；
 # - U 盘未挂载时跳过（exit 0）并在 journal 留一条记录，这是“没插盘”的正常情况。
 #   **挂载点目录在拔盘后依然存在**，所以只查 -d/-w 会把 9GB 冷备写进根盘并假成功
 #   （REVIEW-1b16fa7..9c2d3c1 M10）——必须 mountpoint -q 判定真实挂载；
@@ -15,7 +15,7 @@
 set -euo pipefail
 
 USB_ROOT="${USB_ROOT:-/mnt/usb-backup/backup}"
-SRC="${SRC:-/home/xiaji/code/agent-demo}"
+SRC="${SRC:-/home/xiaji/code/yunbot}"
 KEEP="${KEEP:-8}"
 MAX_AGE_H="${MAX_AGE_H:-30}"
 
@@ -62,8 +62,8 @@ if [ "$age_h" -gt "$MAX_AGE_H" ]; then
   exit 1
 fi
 
-DEST="$USB_ROOT/agent-demo-$(date +%F)"
-TMP="$USB_ROOT/.agent-demo-tmp-$$"
+DEST="$USB_ROOT/yunbot-$(date +%F)"
+TMP="$USB_ROOT/.yunbot-tmp-$$"
 trap 'rm -rf -- "$TMP"' EXIT
 
 log "dump: $DUMP (${age_h}h) -> $DEST"
@@ -193,19 +193,21 @@ rm -rf -- "$DEST"
 mv -- "$TMP" "$DEST"
 trap - EXIT
 
-# 轮转：只匹配 agent-demo-YYYY-MM-DD，按 mtime 保留最近 KEEP 份（L12：按名字
+# 轮转：匹配新旧两种日期目录，按 mtime 保留最近 KEEP 份（L12：按名字
 # sort -r 在系统时钟回拨时把当天目录排到队尾优先被删）。
 pruned=0
 while IFS= read -r dir; do
   log "prune: $dir"
   rm -rf -- "$dir"
   pruned=$((pruned + 1))
-done < <(find "$USB_ROOT" -maxdepth 1 -type d -name 'agent-demo-????-??-??' \
+done < <(find "$USB_ROOT" -maxdepth 1 -type d \
+  \( -name 'yunbot-????-??-??' -o -name 'agent-demo-????-??-??' \) \
   -printf '%T@ %p\n' | sort -rn | tail -n +$((KEEP + 1)) | cut -d' ' -f2-)
 # I4（REVIEW 2026-11-02）：find 失败（U 盘 IO 错误/权限）时管道末端 wc -l
 # 恒回 0，pipefail 也取末端退码 ⇒ 失败被完全掩盖，打出「无需清理（0 份）」
 # 而实际可能有超期份没删。命令替换的失败要显式接住。
-if ! total=$(find "$USB_ROOT" -maxdepth 1 -type d -name 'agent-demo-????-??-??' | wc -l); then
+if ! total=$(find "$USB_ROOT" -maxdepth 1 -type d \
+  \( -name 'yunbot-????-??-??' -o -name 'agent-demo-????-??-??' \) | wc -l); then
   log "ERROR: 轮换计数失败（find 不可用），请人工检查 U 盘上的旧备份"
   exit 1
 fi

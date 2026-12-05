@@ -7,7 +7,7 @@
 > （挂载边界、属权修复、镜像里刻意做的四件事、测试隔离）那边已经写对，这里不重复，
 > 只写 NAS 场景的差异与踩过的坑。
 >
-> 路径按绿联 DX4600 实机写法（`/volume2/docker/agent-demo`）；群晖/飞牛改根路径即可。
+> 路径按绿联 DX4600 实机写法（`/volume2/docker/yunbot`）；群晖/飞牛改根路径即可。
 > 端口 55432 是因为该机 `127.0.0.1:5432` 已被 appstore 的 PG 实例占用。
 
 ## 0. 部署前检查（NAS 上逐条确认）
@@ -26,7 +26,7 @@ docker network ls                 # 记录现有 bridge，别撞名
 ## 1. 一条命令自举
 
 ```sh
-cd /volume2/docker/agent-demo
+cd /volume2/docker/yunbot
 python3 scripts/deploy.py docker          # 或 --up 直接起服务
 ```
 
@@ -73,7 +73,7 @@ NAPCAT_HTTP_URL=http://192.168.1.200:3000   # 协议端 HTTP 地址（用 NapCat
 | 键 | 默认 | NAS 上为什么改 |
 |---|---|---|
 | `AGENT_DB_PORT` | `5432` | 被 appstore 的 PG 占了就改（如 `55432`）；仍只绑回环 |
-| `AGENT_BOT_IMAGE` | `agent-demo:local` | 拉 GHCR 不本机构建：`ghcr.io/<owner>/agent-demo:latest` |
+| `AGENT_BOT_IMAGE` | `yunbot:local` | 拉 GHCR 不本机构建：`ghcr.io/<owner>/yunbot:latest` |
 | `AGENT_BOT_PORT` / `AGENT_BOT_BIND` | `8080` / `0.0.0.0` | 宿主端口冲突时改前者；协议端同机可把后者收成 `127.0.0.1` |
 | `AGENT_DATA_DIR` | `./data` | 指到存储池（大目录是 archive/backups） |
 
@@ -82,7 +82,7 @@ NAPCAT_HTTP_URL=http://192.168.1.200:3000   # 协议端 HTTP 地址（用 NapCat
 备份落 `data/backups`（每日 03:30、保留 7 份），异地镜像落 `data/mirror`。
 
 **镜像**：合并进 `main` 即由 CI 构建推送双架构（`linux/amd64` + `linux/arm64`）到
-`ghcr.io/<owner>/agent-demo:latest`（另有 `:sha-<短哈希>` 可锁版本）。ARM NAS 直接拉，
+`ghcr.io/<owner>/yunbot:latest`（另有 `:sha-<短哈希>` 可锁版本）。ARM NAS 直接拉，
 不要本机构建（qemu 慢、且国内 DNS 污染会让 apt/pip 超时）。包可见性：仓库 public 则包
 默认 public；private 需 `docker login ghcr.io`（镜像零密钥）。
 
@@ -95,7 +95,7 @@ push / PR 跑完整测试（含 PG 契约）和 ARM64 镜像冒烟；ARM32 暂�
 sudo docker build --network host \
   --build-arg APT_MIRROR=mirrors.aliyun.com \
   --build-arg PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple \
-  -t agent-demo:local .
+  -t yunbot:local .
 ```
 
 ## 4. 只有 Docker Web UI（粘贴 compose）时的最小可用配置
@@ -117,7 +117,7 @@ sudo docker build --network host \
 services:
   db:
     image: pgvector/pgvector:pg16
-    container_name: agent-demo-db
+    container_name: yunbot-db
     restart: always
     environment:
       POSTGRES_DB: qqagent
@@ -129,8 +129,8 @@ services:
       - "127.0.0.1:55432:5432"
 
   bot:
-    image: ghcr.io/<owner>/agent-demo:latest
-    container_name: agent-demo-bot
+    image: ghcr.io/<owner>/yunbot:latest
+    container_name: yunbot-bot
     restart: always
     stop_grace_period: 60s        # ← 最值得加回的一行，见下
     depends_on:
@@ -174,7 +174,7 @@ volumes:
 **更推荐走 SSH**：完整版文件原样吃得下，还给你真正的错误文本：
 
 ```sh
-cd /volume2/docker/agent-demo
+cd /volume2/docker/yunbot
 sudo docker compose config -q && echo OK     # 真错误在这里现形
 ```
 
@@ -229,7 +229,7 @@ ws://192.168.1.200:8080/onebot/v11/ws
 
 | 场景 | 操作 |
 |---|---|
-| agent-demo 有问题，要回旧 bot | `docker stop agent-demo-bot-1 agent-demo-db-1` → `docker start <旧容器>` → 协议端 WS 条目切回 |
+| yunbot 有问题，要回旧 bot | `docker stop yunbot-bot-1 yunbot-db-1` → `docker start <旧容器>` → 协议端 WS 条目切回 |
 | 配置改坏了 | `data/backups/config/` 有 web 写前的快照；`.env` 每键改动也有 `.bak` |
 | 数据库要退回去 | `data/backups/` 最新 dump → `python scripts/backup_db.py restore <file> --yes` |
 
@@ -242,12 +242,12 @@ ws://192.168.1.200:8080/onebot/v11/ws
 - [ ] web 总览 `http://192.168.1.200:8080/agent-web` 返回 401（未带 token）= 正常；带 token 能开
 - [ ] `docker compose exec bot python -c "import socket;s=socket.create_connection(('db',5432),3)"` 通
 - [ ] 手动触发一次备份：web「备份」页或等 03:30，`data/backups` 有新文件
-- [ ] `ss -tlnp` 确认 8080/55432 由 agent-demo 容器持有
+- [ ] `ss -tlnp` 确认 8080/55432 由 yunbot 容器持有
 
 ## 9. 容器内的能力边界（迁移前知道）
 
 - 旧方案（picoclaw 等）的 agent 沙箱要跑容器，所以它 unhealthy 时先查 `docker.sock`；
-  agent-demo 的沙箱是**进程内白名单执行，不需要也不挂 docker.sock**——别为"对齐能力"
+  yunbot 的沙箱是**进程内白名单执行，不需要也不挂 docker.sock**——别为"对齐能力"
   把 socket 挂进去，那等于交出宿主机 docker 控制权。
 - 容器内 `systemctl` / `journalctl` / `dmesg` 一律拒并返回自解释文案（沙箱收敛，设计如此）；
   看日志用 `data/logs` + web 日志查看面。

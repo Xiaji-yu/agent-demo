@@ -50,18 +50,18 @@ def _clean_env(monkeypatch):
 
 class TestParseRebootCmd:
     def test_valid_argv(self, rb):
-        argv, reason = rb.parse_reboot_cmd('["systemctl","restart","agent-demo"]')
-        assert reason == "ok" and argv == ["systemctl", "restart", "agent-demo"]
+        argv, reason = rb.parse_reboot_cmd('["systemctl","restart","yunbot"]')
+        assert reason == "ok" and argv == ["systemctl", "restart", "yunbot"]
 
     def test_docker_and_supervisor_allowed(self, rb):
         for exe in ("docker", "supervisorctl", "service"):
-            argv, reason = rb.parse_reboot_cmd(f'["{exe}","restart","agent-demo"]')
+            argv, reason = rb.parse_reboot_cmd(f'["{exe}","restart","yunbot"]')
             assert reason == "ok", exe
 
     def test_reject_shell_and_unknown_exe(self, rb):
         """无 shell 铁律：sh/-c/bash/python 一律拒；白名单外二进制拒。"""
         for bad in (
-            '["sh","-c","systemctl restart agent-demo"]',
+            '["sh","-c","systemctl restart yunbot"]',
             '["bash","-lc","reboot"]',
             '["python","-c","import os;os.execv(...)"]',
             '["/usr/bin/evil","restart"]',
@@ -114,7 +114,7 @@ class _FakeSpawn:
 
 class TestRebootPlan:
     def test_external_when_cmd_configured(self, rb, monkeypatch):
-        monkeypatch.setenv(rb.CMD_ENV, '["systemctl","restart","agent-demo"]')
+        monkeypatch.setenv(rb.CMD_ENV, '["systemctl","restart","yunbot"]')
         strategy, argv = rb.reboot_plan()
         assert strategy == "external" and argv[0] == "systemctl"
 
@@ -138,14 +138,14 @@ class TestRebootPlan:
     def test_container_ignores_external_cmd(self, rb, monkeypatch):
         """配了 AGENT_REBOOT_CMD 也不生效——两处判据必须一致。"""
         monkeypatch.setattr(rb, "in_container", lambda: True)
-        monkeypatch.setenv(rb.CMD_ENV, '["systemctl","restart","agent-demo"]')
+        monkeypatch.setenv(rb.CMD_ENV, '["systemctl","restart","yunbot"]')
         strategy, argv = rb.reboot_plan()
         assert strategy == "execv" and argv is None
 
     def test_container_perform_reboot_never_spawns(self, rb, monkeypatch):
         """perform_reboot 与 plan 同判据：容器内一步外部命令都不 spawn。"""
         monkeypatch.setattr(rb, "in_container", lambda: True)
-        monkeypatch.setenv(rb.CMD_ENV, '["systemctl","restart","agent-demo"]')
+        monkeypatch.setenv(rb.CMD_ENV, '["systemctl","restart","yunbot"]')
         spawn = _FakeSpawn()
         result = rb.perform_reboot(
             spawn=spawn, execv=lambda *a: None, _exit=lambda c: None
@@ -164,7 +164,7 @@ class TestRebootPlan:
         import logging as _logging
 
         monkeypatch.setattr(rb, "in_container", lambda: True)
-        monkeypatch.setenv(rb.CMD_ENV, '["systemctl","restart","agent-demo"]')
+        monkeypatch.setenv(rb.CMD_ENV, '["systemctl","restart","yunbot"]')
         with caplog.at_level(_logging.WARNING, logger=rb.__name__):
             rb._warn_external_cmd_in_container()
         assert "不生效" in caplog.text, caplog.text
@@ -185,7 +185,7 @@ class TestRebootPlan:
         import logging as _logging
 
         monkeypatch.setattr(rb, "in_container", lambda: False)
-        monkeypatch.setenv(rb.CMD_ENV, '["systemctl","restart","agent-demo"]')
+        monkeypatch.setenv(rb.CMD_ENV, '["systemctl","restart","yunbot"]')
         with caplog.at_level(_logging.WARNING, logger=rb.__name__):
             rb._warn_external_cmd_in_container()
         assert caplog.text == ""
@@ -200,7 +200,7 @@ class TestRebootPlan:
 
 class TestPerformReboot:
     def test_external_spawn_then_exit(self, rb, monkeypatch):
-        monkeypatch.setenv(rb.CMD_ENV, '["docker","restart","agent-demo"]')
+        monkeypatch.setenv(rb.CMD_ENV, '["docker","restart","yunbot"]')
         seen = {}
 
         def fake_spawn(argv):
@@ -217,7 +217,7 @@ class TestPerformReboot:
 
     def test_external_child_alive_exits(self, rb, monkeypatch):
         """C 步观察窗内子进程仍活着（正常重启中）→ 照常退出让位。"""
-        monkeypatch.setenv(rb.CMD_ENV, '["systemctl","restart","agent-demo"]')
+        monkeypatch.setenv(rb.CMD_ENV, '["systemctl","restart","yunbot"]')
 
         class _Alive:
             def poll(self):

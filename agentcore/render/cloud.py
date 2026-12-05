@@ -20,12 +20,15 @@ import math
 
 from PIL import Image, ImageDraw
 
+from agentcore.render.branding import BRAND_HEIGHT, add_brand_bar
 from agentcore.render.fonts import ensure_font_probed, font_for
 from agentcore.render.style import INK, INK_SOFT, MUTED, PAPER, hatch
 
 logger = logging.getLogger(__name__)
 
-W, H = 800, 600
+W = 800
+CONTENT_H = 600
+H = CONTENT_H + BRAND_HEIGHT
 PAD = 36
 TITLE_SIZE = 24
 TITLE_H = 44
@@ -50,7 +53,7 @@ _COLORS = (INK, INK_SOFT, MUTED)
 
 _PROBE = ImageDraw.Draw(Image.new("RGB", (8, 8)))
 # 螺旋半径上限：超过中心到Canvas最远角的距离后不可能再落回画布内，直接停
-_MAX_RADIUS = math.hypot(W / 2, H / 2)
+_MAX_RADIUS = math.hypot(W / 2, CONTENT_H / 2)
 
 
 def _font_size(count: int, max_count: int) -> int:
@@ -98,7 +101,7 @@ def _place(
     螺旋半径单调扩张，超过中心到画布最远角的距离后不可能回到画布内——直接
     收工（否则满画布时要空转上千次碰撞检测）。
     """
-    cx, cy = W // 2, (TITLE_H + H) // 2
+    cx, cy = W // 2, BRAND_HEIGHT + (TITLE_H + CONTENT_H) // 2
     pw, ph = w + 2 * _BOX_MARGIN, h + 2 * _BOX_MARGIN
     radius = 0.0
     theta = seed_index * 0.7  # 每个词一个起始角，避免全部沿同一射线排队
@@ -112,8 +115,8 @@ def _place(
         if (
             PAD - _BOX_MARGIN <= x
             and x + pw <= W - PAD + _BOX_MARGIN
-            and TITLE_H + 8 - _BOX_MARGIN <= y
-            and y + ph <= H - PAD + _BOX_MARGIN
+            and BRAND_HEIGHT + TITLE_H + 8 - _BOX_MARGIN <= y
+            and y + ph <= BRAND_HEIGHT + CONTENT_H - PAD + _BOX_MARGIN
         ):
             if not any(
                 x < bx1 and x + pw > bx and y < by1 and y + ph > by
@@ -144,7 +147,7 @@ def render_cloud_png(
 
 
 def _render(title: str, words: list[tuple[str, int]]) -> bytes | None:
-    img = Image.new("RGB", (W, H), PAPER)
+    img = Image.new("RGB", (W, CONTENT_H), PAPER)
     draw = ImageDraw.Draw(img)
 
     draw.text(
@@ -180,6 +183,7 @@ def _render(title: str, words: list[tuple[str, int]]) -> bytes | None:
     if not boxes:
         return None  # 一个词都没放下：调用方走文案分支
 
+    img = add_brand_bar(img, pad=PAD)
     buf = io.BytesIO()
     img.save(buf, format="PNG", optimize=True)
     return buf.getvalue()

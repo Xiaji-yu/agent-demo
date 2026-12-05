@@ -80,7 +80,7 @@
 > 回退进程内 re-exec**，不再退出干等一个起不来的 supervisor。
 
 > **`/reboot` 时序注意**：命令响应器是模块级注册，只有 bot **进程启动时**才装好。
-> 所以「更新了代码后的第一次重启」只能手动做（`systemctl restart agent-demo` /
+> 所以「更新了代码后的第一次重启」只能手动做（`systemctl restart yunbot` /
 > `supervisorctl restart ...`），之后 `/reboot` 和 web 重启按钮才可用、也才带上新代码。
 > 症状对得上就是忘了这步：私聊 `/reboot` 没重启，反而由云崽当普通消息答了。
 
@@ -88,7 +88,7 @@
 > 由新进程从文件重新读（2026-10-12 修复；此前继承当前 environ，上一轮 `load_dotenv`
 > 注入的旧值会熬过重启，「改 `.env` + `/reboot`」静默不生效）。**例外**：deploy 脚本
 > 生成的 unit 带 `EnvironmentFile=.env`——`.env` 内容由 systemd 在 unit 启动时读入
-> 环境层，改 `.env` 后要 `systemctl restart agent-demo`（让它 re-read EnvironmentFile），
+> 环境层，改 `.env` 后要 `systemctl restart yunbot`（让它 re-read EnvironmentFile），
 > `/reboot` 带过去的仍是 unit 启动时的旧值。web「全部设置」的可写键只改配置文件（`.env` / `config.yaml`）
 > 本身，同样按上述规则在重启后生效。
 

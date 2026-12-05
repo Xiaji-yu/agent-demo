@@ -148,7 +148,7 @@ def cmd_restore_archive(args) -> None:
 
 
 def _looks_like_bot_running() -> bool:
-    """探测疑似运行中的 agent-demo 进程（L20 互斥提示的判据）。
+    """探测疑似运行中的 YunBot 进程（L20 互斥提示的判据）。
 
     只用 /proc 命令行子串匹配（本仓库部署名或 bot.py 入口），只读、零依赖。
     误判方向 fail-loud（要求 --force），漏判只损失提示——不构成安全边界。
@@ -166,9 +166,9 @@ def _looks_like_bot_running() -> bool:
                 cmd = f.read().replace(b"\x00", b" ").decode("utf-8", "replace")
         except OSError:
             continue
-        if (
-            "bot.py" in cmd and "agent-demo" in cmd
-        ) or "plugins/qq_agent_adapter" in cmd:
+        if ("bot.py" in cmd and ("yunbot" in cmd or "agent-demo" in cmd)) or (
+            "plugins/qq_agent_adapter" in cmd
+        ):
             return True
     return False
 
@@ -184,7 +184,7 @@ def cmd_restore(args) -> None:
     # fail-loud；探测只读 /proc，不构成安全边界）。
     if not args.dry_run and not args.force and _looks_like_bot_running():
         print(
-            "⚠ 检测到疑似运行中的 agent-demo 进程：\n"
+            "⚠ 检测到疑似运行中的 YunBot 进程：\n"
             "  · .sql.gz 恢复会 DROP+CREATE 覆盖目标库，在线 bot 的连接池会持有"
             "旧 schema 会话；\n"
             "  · JSONL 回灌虽幂等，也可能与 bot 的写入互相交叉。\n"

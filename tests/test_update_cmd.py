@@ -437,7 +437,7 @@ class TestSpawner:
         assert "--no-block" in argv, (
             "必须异步拉起：否则 handler 会一直等到更新（含重启）结束"
         )
-        assert any(a.startswith("--unit=agent-demo-update-") for a in argv)
+        assert any(a.startswith("--unit=yunbot-update-") for a in argv)
         assert argv[-2:] == ["--notify-to", "private:1"]
         assert str(update_mod.ROOT / "scripts" / "self_update.py") in argv
         assert captured["env"]["XDG_RUNTIME_DIR"].startswith("/run/user/")

@@ -1,4 +1,6 @@
 # agent-demo 近期 Commit 评审报告
+> 项目已于 1.1.0 更名为 YunBot；下文旧路径/命令为历史证据
+
 **评审范围**：`436629d..fad144b`（1 个 commit：`fad144b`「feat: add custom wake words; fix ruff UP038; review 19aff9f..436629d」）
 **评审日期**：2026-09-11
 **评审方式**：3 个并行只读子代理分线审查（唤醒词与消息流水线 / skills 与配置文档一致性 / 工程与未提交变更）+ 主代理逐条实证（实跑 pytest/ruff、复现脚本、证伪、声称核对）

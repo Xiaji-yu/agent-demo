@@ -1,4 +1,6 @@
 # 修复记录：管理员动作类能力（服务/容器控制、两段确认杀进程、构建脚本、只读库查询）
+> 项目已于 1.1.0 更名为 YunBot；下文旧路径/命令为历史证据
+
 
 > **⚠ 取代横幅（M8，REVIEW-de09478..workdir）**：本文件描述的**四键白名单机制**
 > （`AGENT_SYSTEMCTL_UNITS`/`AGENT_DOCKER_CONTAINERS`/`AGENT_KILL_PATTERNS`/

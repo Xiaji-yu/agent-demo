@@ -1,4 +1,6 @@
 # agent-demo 近期 Commit 评审报告
+> 项目已于 1.1.0 更名为 YunBot；下文旧路径/命令为历史证据
+
 
 **评审范围**：e079b8d..3a3ce4a（20 个 commit，66 文件，+3728/-119；1.0.8/1.0.9 双发布周期：上轮 6867995..e079b8d 修复批复核、web「定时」页表单化、只读内存/swap 归因、表情/文件空消息修复、help 分节）+ 未提交变更预审（恢复演练功能：`scripts/drill_restore.py`、`tests/test_drill_restore.py`、`db_backup.py` 重构、文档）
 **评审日期**：2026-11-13

@@ -16,7 +16,7 @@ name: Docker Publish
 #      （workflow_dispatch，功能分支立即可验，不必等合并）
 #
 # 镜像可见性：GHCR 新 package 默认跟随仓库可见性；若首次发布后仍是 private，
-# 在 GitHub → Packages → agent-demo → Package settings 改 public，NAS 才能
+# 在 GitHub → Packages → yunbot → Package settings 改 public，NAS 才能
 # 匿名 pull（私有则需 `docker login ghcr.io` 用 PAT）。
 on:
   push:
@@ -68,6 +68,8 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           tags: |
+            ghcr.io/${{ env.OWNER_LC }}/yunbot:latest
+            ghcr.io/${{ env.OWNER_LC }}/yunbot:sha-${{ env.SHA_S }}
             ghcr.io/${{ env.OWNER_LC }}/agent-demo:latest
             ghcr.io/${{ env.OWNER_LC }}/agent-demo:sha-${{ env.SHA_S }}
           # 构建缓存：与 docker-arm64.yml 共用（同 repo 的 gha scope），二次

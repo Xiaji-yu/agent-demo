@@ -1,4 +1,6 @@
 # agent-demo 近期 Commit 评审报告
+> 项目已于 1.1.0 更名为 YunBot；下文旧路径/命令为历史证据
+
 **评审范围**：733f57e..46c85d1（当前 HEAD）
 **评审日期**：2026-09-12
 **评审方式**：静态审查 + 主代理实证（ruff check、ruff format --check、pytest -q、关键模块抽样复核）

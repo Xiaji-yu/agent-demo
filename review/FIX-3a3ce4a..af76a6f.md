@@ -1,4 +1,6 @@
 # FIX-3a3ce4a..af76a6f.md
+> 项目已于 1.1.0 更名为 YunBot；下文旧路径/命令为历史证据
+
 
 对应评审：[`review/REVIEW-3a3ce4a..af76a6f.md`](REVIEW-3a3ce4a..af76a6f.md)。
 分支：`fix/review-3a3ce4a-af76a6f`。修复日期：2026-12-01。

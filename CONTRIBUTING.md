@@ -5,8 +5,8 @@
 ## 开发环境
 
 ```bash
-git clone https://github.com/<your-username>/agent-demo.git
-cd agent-demo
+git clone https://github.com/<your-username>/yunbot.git
+cd yunbot
 
 # 推荐：按 uv.lock 装依赖（与 CI 一致）
 uv sync --locked --extra dev
@@ -24,7 +24,7 @@ python bot.py
 > Dependabot 每月提升级 PR，必须过全量 CI（含 PG 套件）才合入。
 
 > 不需要完整 git 历史时用**浅克隆**省流量（跟踪内容约 21 MB，其中 `data/fonts/` 中文字体占 16.8 MB）：
-> `git clone --depth 1 https://github.com/Xiaji-yu/agent-demo.git`；需要按需拉取大文件用 `--filter=blob:none`。
+> `git clone --depth 1 https://github.com/Xiaji-yu/yunbot.git`；需要按需拉取大文件用 `--filter=blob:none`。
 
 ## 代码风格
 
@@ -65,7 +65,7 @@ data/          # 示例语料/测试数据
 
 - **`main`**：始终保持可发布（CI 绿）；不直接在 `main` 上堆未完成的改动。
 - **版本分支**：每个版本从 `main` 切一条 `release/<version>`，在其上完成该版本的收尾与修复。
-  当前版本分支：**`release/1.0.11`**（版本号 `1.0.11`，以 `pyproject.toml` 为准）。
+  当前版本分支：**`release/1.1.0`**（版本号 `1.1.0`，正式稳定版，以 `pyproject.toml` 为准）。
 - **后续更新**：每次更新（功能 / 修复 / 文档）都**开新分支**——`feat/<主题>`、`fix/<主题>`，
   或下一个版本的 `release/<version>`——经 PR 合回 `main`；**不要在 `main` 或已发布的 release 分支上继续开发**。
 - **分支命名**：`release/1.0.0-beta`、`release/1.1.0`、`feat/group-stats`、`fix/runner-whitelist`。

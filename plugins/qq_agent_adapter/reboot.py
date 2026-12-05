@@ -3,7 +3,7 @@
 执行链（2026-09-29 用户定稿：A 为主 + C/B 兜底，每一步失败都有明确退路）：
 
 1. **C 外部命令**：``AGENT_REBOOT_CMD`` 配了白名单 argv 时 spawn 脱离会话的
-   子进程执行（如 ``["systemctl","restart","agent-demo"]``），本进程随即退出
+   子进程执行（如 ``["systemctl","restart","yunbot"]``），本进程随即退出
    让位——restart 语义显式，docker/supervisorctl 场景覆盖；
 2. **B re-exec 兜底**：外部命令未配或 spawn 失败时自替换（同 PID、全新
    import）。environ 只带 ``bot.py`` 启动时抓的**出生快照**

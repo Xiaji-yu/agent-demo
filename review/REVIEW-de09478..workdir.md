@@ -1,4 +1,6 @@
 # agent-demo 增量评审报告（de09478..workdir）
+> 项目已于 1.1.0 更名为 YunBot；下文旧路径/命令为历史证据
+
 
 **评审范围**：de09478..1e0f5ae（1 commit：上轮双 H 修复 + ssh_run/重启回执/图片贯穿 tool-loop）+ **33 项未提交变更**（dangerous-admin-actions 功能 + P0 权限缺口修复 + AGENT_PERMISSION_LEVEL 权限三级制 + run_shell）。范围名按 `FIX-81a8521..workdir.md` 先例用字面 `workdir`。
 **评审日期**：2026-10-05

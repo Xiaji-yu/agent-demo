@@ -90,19 +90,19 @@ jobs:
           platforms: linux/arm64
           push: false
           load: true
-          tags: agent-demo:arm64-native
+          tags: yunbot:arm64-native
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
       - name: Verify bot import and silk wheel
         run: |
           docker run --rm --platform linux/arm64 \
-            --entrypoint python agent-demo:arm64-native \
+            --entrypoint python yunbot:arm64-native \
             -c "import bot, pysilk; print('import bot + pysilk: ok')"
 
       - name: Verify PostgreSQL clients load libpq
         run: |
           docker run --rm --platform linux/arm64 \
-            --entrypoint /usr/local/pg16/pg_dump agent-demo:arm64-native --version
+            --entrypoint /usr/local/pg16/pg_dump yunbot:arm64-native --version
           docker run --rm --platform linux/arm64 \
-            --entrypoint /usr/local/pg16/psql agent-demo:arm64-native --version
+            --entrypoint /usr/local/pg16/psql yunbot:arm64-native --version

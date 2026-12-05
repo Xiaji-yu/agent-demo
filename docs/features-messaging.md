@@ -23,7 +23,7 @@
 | `AGENT_REPLY_SINGLE_MAX` / `_MERGE_SEGMENTS` / `_FORWARD` / `_FORWARD_MAX` / `_FORWARD_MAX_NODES` / `_FILE_IN_GROUP` | 选配 | `100` / `3` / `1` / `1500` / `30` / `1` | 长回复分层投递阈值 |
 | `AGENT_OUTBOUND_MIN_INTERVAL` / `_GLOBAL_MIN_INTERVAL` / `_PER_MIN` / `_MAX_WAIT` / `_MAX_TARGETS` | 选配 | `1.0` / `0.4` / `20` / `10` / `4096` | 出站节流 |
 | `AGENT_TABLE_TO_IMAGE` | 选配 | `1` | 表格渲染为图片 |
-| `AGENT_BOT_NICKNAME` | 选配 | `助手` | 合并转发显示名 |
+| `AGENT_BOT_NICKNAME` | 选配 | `助手` | 合并转发显示名 + 渲染图片左上角署名 |
 | `AGENT_DEBUG_RAW_DUMP` | 选配（调试） | `0` | at 段解析诊断日志：每条群消息一行 `[raw-dump]`，未触发时再加一行 `[trigger-miss]`（at 目标/wake/to_me/reply/原文，排查后关回） |
 | `AGENT_LOG_CONTENT` | 选配 | `1` | 日志正文开关：置 `0` 后 `[msg]`/`[reply]`、上述诊断行及引擎侧内容日志只记 `<len=N>` 与段类型 |
 
@@ -251,7 +251,7 @@ AGENT_GROUP_CONTEXT_TTL=900    # 内存保留秒数
 - 合并转发用 OneBot 的 `send_group_forward_msg` / `send_private_forward_msg`
   （部分实现还提供带 `message_type` 的统一 `send_forward_msg`，会作为备用再试一次），
   节点身份固定为 **bot 自己**
-  （`self_id` + `AGENT_BOT_NICKNAME`）—— 伪造他人身份是明确的风控点
+  （`self_id` + `AGENT_BOT_NICKNAME`，默认「助手」；该昵称也用于渲染图片左上角署名）—— 伪造他人身份是明确的风控点
 - **降级**：合并转发**确定没发出去**（实现不支持该 action、返回失败码）时回落**逐条发送**，
   并打日志。收不到回复比风控严重得多
 - **超时/连接断开不算「确定没发出去」**：请求可能已经送达、只是响应丢了。这种情况下

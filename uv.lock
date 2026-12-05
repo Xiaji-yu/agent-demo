@@ -3,8 +3,8 @@ revision = 5
 requires-python = ">=3.11"
 
 [[package]]
-name = "agent-demo"
-version = "1.0.11"
+name = "yunbot"
+version = "1.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "apscheduler" },

@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""agent-demo 一键部署：配置 → 预检 → 依赖 → 数据库 → 冒烟（systemd unit 生成）。
+"""yunbot 一键部署：配置 → 预检 → 依赖 → 数据库 → 冒烟（systemd unit 生成）。
 
 用法::
 
@@ -42,7 +42,7 @@ VENV_DIR = REPO_ROOT / ".venv"
 ENV_EXAMPLE = REPO_ROOT / ".env.example"
 ENV_FILE = REPO_ROOT / ".env"
 COMPOSE_FILE = REPO_ROOT / "docker-compose.yml"
-UNIT_NAME = "agent-demo.service"
+UNIT_NAME = "yunbot.service"
 MIN_PYTHON = (3, 11)
 
 # 容器部署的运行期子目录（宿主机侧 bind mount 源）。**必须与 docker-compose.yml
@@ -163,7 +163,7 @@ def render_unit(
     user_line = f"User={run_as}\nGroup={run_as}" if run_as and not user_mode else ""
     wanted = "default.target" if user_mode else "multi-user.target"
     return f"""[Unit]
-Description=agent-demo (QQ Agent: NoneBot2 reverse-WS + agentcore)
+Description=yunbot (QQ Agent: NoneBot2 reverse-WS + agentcore)
 After=network-online.target
 Wants=network-online.target
 
@@ -505,7 +505,7 @@ def cmd_docker(up: bool = False) -> int:
     if not cfg.exists():
         try:
             cfg.write_text(
-                "# agent-demo 配置文件（config.yaml 键由 web 设置面写入；"
+                "# yunbot 配置文件（config.yaml 键由 web 设置面写入；"
                 "文本级补丁会保留本注释）\n",
                 encoding="utf-8",
             )
@@ -601,7 +601,7 @@ def cmd_systemd(
                 else "（daemon-reload 失败，请手动执行）"
             )
         )
-        _hint("如服务正在运行：先 systemctl disable --now agent-demo 再卸载更干净")
+        _hint("如服务正在运行：先 systemctl disable --now yunbot 再卸载更干净")
         return 0
 
     if not install:
@@ -633,9 +633,9 @@ def cmd_systemd(
     if proc.returncode != 0:
         _warn(f"daemon-reload 失败：{proc.stderr.strip()[:200]}")
     start_cmd = (
-        "systemctl --user enable --now agent-demo"
+        "systemctl --user enable --now yunbot"
         if user_mode
-        else "sudo systemctl enable --now agent-demo"
+        else "sudo systemctl enable --now yunbot"
     )
     _hint(f"确认 .env 已填好后手动启动：{start_cmd}")
     _hint(" /reboot 与 web 重启都依赖 unit 的 Restart=always——这正是执行链的末端")
@@ -752,7 +752,7 @@ def cmd_all(skip_db: bool, skip_install: bool, dev: bool, force: bool) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="agent-demo 一键部署（预检/配置/依赖/数据库/冒烟/systemd unit）",
+        description="yunbot 一键部署（预检/配置/依赖/数据库/冒烟/systemd unit）",
         epilog="硬边界：不自动启动 bot；不写仓库外文件（systemd --install 除外，需显式 flag）",
     )
     sub = parser.add_subparsers(dest="cmd", required=True)

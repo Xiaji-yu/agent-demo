@@ -1,4 +1,6 @@
 # 修复记录：REVIEW-ee39c8e..e55cab5（1H / 9M / 14L）
+> 项目已于 1.1.0 更名为 YunBot；下文旧路径/命令为历史证据
+
 
 **对应评审**：[REVIEW-ee39c8e..e55cab5.md](REVIEW-ee39c8e..e55cab5.md)
 **修复日期**：2026-10-25

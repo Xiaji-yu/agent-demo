@@ -20,6 +20,7 @@ import logging
 
 from PIL import Image, ImageDraw
 
+from agentcore.render.branding import add_brand_bar
 from agentcore.render.fonts import ensure_font_probed, font_for
 from agentcore.render.fonts import font as _font
 from agentcore.render.style import (
@@ -214,6 +215,7 @@ def _render(
         y += box_h
     draw.line([(PAD, y + 2), (W - PAD, y + 2)], fill=LINE_SOFT)
 
+    img = add_brand_bar(img, pad=PAD)
     buf = io.BytesIO()
     img.save(buf, format="PNG", optimize=True)
     return buf.getvalue()

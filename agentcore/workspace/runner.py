@@ -1057,7 +1057,7 @@ def _sandbox_home() -> Path:
     L16：``/tmp`` 下的固定路径可能被同主机其他用户抢先创建（任意属主/权限），
     复用前 stat 校验属主与 0700 权限；不符则改用随机新目录，不共享不可信目录。
     """
-    home = Path(tempfile.gettempdir()) / "agent-demo-sandbox-home"
+    home = Path(tempfile.gettempdir()) / "yunbot-sandbox-home"
     try:
         home.mkdir(mode=0o700, parents=True, exist_ok=True)
         st = home.stat()
@@ -1069,7 +1069,7 @@ def _sandbox_home() -> Path:
     except OSError as e:
         logger.warning("sandbox home %s 预检失败（%s），改用随机临时目录", home, e)
     # mkdtemp 失败时宁可拒绝执行，也不回落到可能被抢占的固定目录
-    return Path(tempfile.mkdtemp(prefix="agent-demo-sandbox-home-"))
+    return Path(tempfile.mkdtemp(prefix="yunbot-sandbox-home-"))
 
 
 def _minimal_env(root: Path) -> dict:

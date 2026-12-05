@@ -245,7 +245,7 @@ def update_in_progress() -> str:
 
 def _spawn_update(notify_to: str) -> tuple[bool, str]:
     """用 systemd-run 拉起更新脚本（独立 cgroup，服务重启杀不到它）。"""
-    unit = f"agent-demo-update-{int(time.time())}"
+    unit = f"yunbot-update-{int(time.time())}"
     argv = [
         "systemd-run",
         "--user",

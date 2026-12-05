@@ -51,12 +51,29 @@ def git_branch() -> str:
 
 
 def version() -> str:
-    """包版本（pyproject 的 ``version``）；取不到返回空串。"""
+    """包版本；新分发名优先，旧 editable 安装回退，再读 pyproject。"""
     if "version" not in _cache:
+        value = ""
         try:
             from importlib.metadata import version as _dist_version
 
-            _cache["version"] = _dist_version("agent-demo")
+            for dist_name in ("yunbot", "agent-demo"):
+                try:
+                    value = _dist_version(dist_name)
+                    break
+                except Exception:
+                    continue
         except Exception:
-            _cache["version"] = ""
+            value = ""
+        if not value:
+            try:
+                import tomllib
+
+                with (_REPO_ROOT / "pyproject.toml").open("rb") as fh:
+                    value = str(
+                        tomllib.load(fh).get("project", {}).get("version") or ""
+                    )
+            except Exception:
+                value = ""
+        _cache["version"] = value
     return _cache["version"]

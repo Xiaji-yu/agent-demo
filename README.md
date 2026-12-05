@@ -1,8 +1,8 @@
 # YunBot
 
 ![Python](https://img.shields.io/badge/python-%3E%3D3.11-blue)
-![Version](https://img.shields.io/badge/version-1.0.11-blue)
-![Status](https://img.shields.io/badge/status-beta-orange)
+![Version](https://img.shields.io/badge/version-1.1.0-blue)
+![Status](https://img.shields.io/badge/status-stable-green)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 **一个模块化、可自托管的 QQ 智能体**：OneBot v11 协议端 ↔ NoneBot2（反向 WebSocket）↔ 本项目。
@@ -94,8 +94,8 @@ QQ ──► OneBot v11 协议端 ──► NoneBot2（事件/权限/路由）
 ## 快速开始
 
 ```bash
-git clone git@github.com:Xiaji-yu/agent-demo.git
-cd agent-demo
+git clone git@github.com:Xiaji-yu/yunbot.git
+cd yunbot
 
 # 推荐：安装 uv 后按锁文件装依赖（与 CI 完全一致，版本不会漂移）
 uv sync --locked --extra dev
@@ -121,7 +121,7 @@ python bot.py
 
 > **只想要能跑的最新快照、不想拉全历史**（省流量，仓库跟踪内容约 27 MB，其中中文字体 20.1 MB
 > 屏显臻宋 3.4 MB + 文泉驿正黑 16.8 MB）：
-> 用浅克隆 `git clone --depth 1 https://github.com/Xiaji-yu/agent-demo.git`；
+> 用浅克隆 `git clone --depth 1 https://github.com/Xiaji-yu/yunbot.git`；
 > 开发者要按需拉取大文件可用 `git clone --filter=blob:none <url>`（部分克隆）。
 
 ## 一键部署
@@ -157,7 +157,7 @@ python scripts/deploy.py docker     # 生成 .env(0600) + 建 data 运行期目�
 docker build --network host \
   --build-arg APT_MIRROR=mirrors.aliyun.com \
   --build-arg PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple \
-  -t agent-demo:local .
+  -t yunbot:local .
 docker compose up -d db bot         # 首次会构建镜像（构建期即跑 import 冒烟）
 ```
 
@@ -166,7 +166,7 @@ docker compose up -d db bot         # 首次会构建镜像（构建期即跑 im
 会因 `.env` 缺失直接报 `env file …/.env: no such file or directory`（连 `db` 都起不来），
 所以最省事的顺序就是上面这条。
 
-> **大陆 VPS 构建必须加那些参数**：`--network host` 是因为 docker 默认 DNS（8.8.8.8）在大陆被污染，`deb.debian.org` 会解析到 `198.18.x.x` 假 IP，apt 直接失败；`APT_MIRROR` 是因为官方 apt 源慢（实测 ffmpeg 依赖 20+ 分钟）；`PIP_INDEX_URL` 是因为 PyPI 官方源拉不动（腾讯云实测 uv 的 20MB wheel 下载 0 进度直至超时；腾讯云机器可换更快的内网源 `http://mirrors.tencentyun.com/pypi/simple`，http 形态自动设 `PIP_TRUSTED_HOST`——pip 25 对 http 源要求显式信任），它覆盖 builder 的 `pip install uv`（走 index）与两处 `uv sync`（构建层内改写 lock 副本的 wheel URL 指向镜像 + `--frozen`，版本与 hash 仍按 lock 强制）。海外 VPS 用裸 `docker build -t agent-demo:local .` 即可。
+> **大陆 VPS 构建必须加那些参数**：`--network host` 是因为 docker 默认 DNS（8.8.8.8）在大陆被污染，`deb.debian.org` 会解析到 `198.18.x.x` 假 IP，apt 直接失败；`APT_MIRROR` 是因为官方 apt 源慢（实测 ffmpeg 依赖 20+ 分钟）；`PIP_INDEX_URL` 是因为 PyPI 官方源拉不动（腾讯云实测 uv 的 20MB wheel 下载 0 进度直至超时；腾讯云机器可换更快的内网源 `http://mirrors.tencentyun.com/pypi/simple`，http 形态自动设 `PIP_TRUSTED_HOST`——pip 25 对 http 源要求显式信任），它覆盖 builder 的 `pip install uv`（走 index）与两处 `uv sync`（构建层内改写 lock 副本的 wheel URL 指向镜像 + `--frozen`，版本与 hash 仍按 lock 强制）。海外 VPS 用裸 `docker build -t yunbot:local .` 即可。
 
 镜像刻意做进四件容易被忽略的能力（缺任何一件都是**静默降级**，不报错只是功能消失）：
 ffmpeg（点歌 silk 转码）、PG 16 版 `pg_dump`（备份完整保真；Debian 自带的是 15，与服务端 16 不匹配会被拒）、
@@ -277,7 +277,7 @@ B 步的 `os.execve` 只带启动时抓的出生环境快照，不会重读文�
 ## 目录结构
 
 ```text
-agent-demo/
+yunbot/
 ├─ agentcore/              # 纯 Python 包，不依赖 NoneBot
 │  ├─ llm/                 # LLM 客户端（供应商无关）
 │  ├─ embedding/           # Embedding 客户端（OpenAI 兼容 / 本地降级）

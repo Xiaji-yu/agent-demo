@@ -3,6 +3,17 @@
 本项目遵循[语义化版本](https://semver.org/lang/zh-CN/)与 [Keep a Changelog](https://keepachangelog.com/zh-CN/) 格式。
 版本号以 `pyproject.toml` 为准（PEP 440：`1.0.3b1` = 1.0.3-beta）。
 
+## [1.1.0] - 2026-12-05
+
+### 新增
+
+- **机器人图片署名**：复用 `AGENT_BOT_NICKNAME`，在发言榜、词云、周报、概览、表格、文字卡片与帮助图左上角显示自定义名字；动态字体回落与超长截断，文字卡片内嵌表格不重复水印。
+
+### 变更
+
+- **项目品牌与技术标识统一**：YunBot 1.1.0 为正式稳定版；Python 包名、仓库地址、Docker 镜像、systemd unit 与备份文件前缀统一使用 `yunbot`。
+- **旧标识兼容期**：既有部署可继续使用 `agent-demo` / `agent_demo` 标识及旧备份，升级不要求立即迁移；新部署统一使用 `yunbot`。旧标识的移除时间将在后续版本提前公告。
+
 ## [1.0.11] - 2026-12-02
 
 ### 新增

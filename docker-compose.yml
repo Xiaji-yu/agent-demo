@@ -44,7 +44,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: ${AGENT_BOT_IMAGE:-agent-demo:local}
+    image: ${AGENT_BOT_IMAGE:-yunbot:local}
     # tini 信号转发：NoneBot 的优雅停机（scheduler → debounce flush → store.aclose，
     # 顺序固定不可反）挂在 SIGTERM 上。没有 init 时 `docker stop` 直接杀进程，
     # 重启必丢在途消息。

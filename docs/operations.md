@@ -14,7 +14,7 @@
 | `AGENT_BACKUP_ENABLED` / `_DIR` / `_KEEP` / `_CRON` | 选配（默认开） | `1` / `data/backups` / `7` / `30 3 * * *` | 每日备份 |
 | `AGENT_BACKUP_MIRROR_DIR` | 选配（**推荐**） | 空 = 无异地副本 | 异地镜像目录 |
 | `AGENT_BACKUP_ENCRYPT` / `AGENT_BACKUP_AGE_RECIPIENT` | 选配 | 空 / 空 | age 公钥加密备份（产物 `.sql.gz.age`；开启后不回退明文 JSONL） |
-| `PG_CONTAINER` | 选配 | `agent-demo-db-1` | 容器内 `pg_dump` 回退路径 |
+| `PG_CONTAINER` | 选配 | `yunbot-db-1` | 容器内 `pg_dump` 回退路径 |
 | `AGENT_BUDGET_DAILY_TOKENS` / `AGENT_BUDGET_ENFORCE` / `AGENT_PRICE_PROMPT_PER_M` / `_COMPLETION_PER_M` / `AGENT_BUDGET_DIR` | 选配 | `0` / `0` / 空 / 空 / `data/budget` | 成本预算与账本 |
 | `AGENT_SHUTDOWN_FLUSH_TIMEOUT` | 选配 | `30` | 停机 flush deadline（`0` = 不限） |
 | `AGENT_MAX_CONCURRENT_TURNS` / `AGENT_TURN_TIMEOUT` | 选配 | `4` / `180` | 全局并发闸门 / **单回合总期限**（覆盖"等闸门 + 跑引擎"整段，见 [FIX-turn-deadline-20261104.md](../review/FIX-turn-deadline-20261104.md)） |
@@ -43,10 +43,10 @@ flush 要过全局 LLM 闸门，无界等待会被 SIGKILL 反而全丢。
   约 10 分钟；国内网络按 README 加 `--network host` + 镜像源 build-args；ARM 机器
   构建慢且易踩坑，优先方式 B）
 - **方式 B · 直接拉 GHCR 镜像**：合并进 main 后 CI 自动发布双架构镜像
-  （`ghcr.io/xiaji-yu/agent-demo:latest`，含 `:sha-<短哈希>` 可锁定版本；
+  （`ghcr.io/xiaji-yu/yunbot:latest`，含 `:sha-<短哈希>` 可锁定版本；
   amd64/arm64 通用）。仍需 clone 仓库拿 `docker-compose.yml` 与 `.env.example`，
   但 compose 里 `bot` 服务不用 build——把 `build:` 段换成
-  `image: ghcr.io/xiaji-yu/agent-demo:latest` 即可。首次发布后到 GitHub →
+  `image: ghcr.io/xiaji-yu/yunbot:latest` 即可。首次发布后到 GitHub →
   Packages 确认 package 可见性（public 可匿名 pull；private 需
   `docker login ghcr.io` 用 PAT）
 
@@ -65,6 +65,12 @@ python scripts/deploy.py docker --up   # 再进一步，直接 docker compose up
 - 尊重 `.env` 的 `AGENT_DATA_DIR`（compose 插值变量），相对路径按仓库根解析
 - LLM 三件套仍是占位/空时只 warn 不阻断：可以先起库、再填 key（严格放行门是
   `deploy.py check`）
+
+**从 `agent-demo` 升级到 `yunbot`**：Compose 项目名默认取目录名，直接改目录名会让
+`pgdata` 卷名一起变化，可能看起来像“数据库变空”。已有部署先在 `.env` 固定
+`COMPOSE_PROJECT_NAME=agent-demo`，完成代码升级与验证后再按备份→停服→复制卷→校验
+的顺序迁移到 `yunbot`；旧卷在验收前不要删除。新部署使用 `yunbot` 目录或显式设置
+`COMPOSE_PROJECT_NAME=yunbot`。
 
 **只有图形界面、连不上 SSH 的 NAS**（Docker 管理页只能粘贴 compose 或上传文件）：
 页面没有生成文件的入口，等价操作是把 `.env.example` 复制一份改名 `.env`（NAS 文件管理器
@@ -129,11 +135,11 @@ bookworm（2.36）上直接 `GLIBC_2.38 not found`。
 ### 构建
 
 ```bash
-docker build -t agent-demo:local .                                                  # 常规
+docker build -t yunbot:local .                                                  # 常规
 docker build --network host \
   --build-arg APT_MIRROR=mirrors.aliyun.com \
   --build-arg PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple \
-  -t agent-demo:local .                                                             # 国内
+  -t yunbot:local .                                                             # 国内
 ```
 
 - 构建期即跑 `python -c "import bot"` 冒烟（与 `deploy.py smoke` 同款），缺件在 build 就炸
@@ -222,8 +228,8 @@ B 步自替换。若确实需要外部重启，别用容器部署。
 ```bash
 AGENT_BOT_PORT=18080 AGENT_BOT_BIND=127.0.0.1 \
 AGENT_DB_PORT=55432 AGENT_DB_NAME=qqagent_ctest \
-AGENT_DATA_DIR=/tmp/agent-demo-test/data \
-docker compose -p agentdemo-test up -d
+AGENT_DATA_DIR=/tmp/yunbot-test/data \
+docker compose -p yunbot-test up -d
 ```
 
 独立 project（容器/卷/网络全隔离）+ 独立端口 + **全新空库** + 独立 data 目录，与宿主机上
@@ -235,11 +241,11 @@ docker compose -p agentdemo-test up -d
 
 | | 路径 | 说明 |
 |---|---|---|
-| 代码 | `/home/xiaji/apps/agent-demo` | 独立 clone，track `main`；`git status` 必须保持干净 |
-| 运行态 | `/home/xiaji/apps/agent-demo/data` | 日志/备份/归档/工作区，gitignore |
-| `config.yaml` | `/home/xiaji/apps/agent-demo-state/config.yaml` | 由 `AGENT_CONFIG` 指向**仓库外** |
-| `.env` | `/home/xiaji/apps/agent-demo/.env` | 生产独有，与开发目录各一份 |
-| 开发 | `~/code/agent-demo` | 只写代码、跑测试，不再启动 bot |
+| 代码 | `/home/xiaji/apps/yunbot` | 独立 clone，track `main`；`git status` 必须保持干净 |
+| 运行态 | `/home/xiaji/apps/yunbot/data` | 日志/备份/归档/工作区，gitignore |
+| `config.yaml` | `/home/xiaji/apps/yunbot-state/config.yaml` | 由 `AGENT_CONFIG` 指向**仓库外** |
+| `.env` | `/home/xiaji/apps/yunbot/.env` | 生产独有，与开发目录各一份 |
+| 开发 | `~/code/yunbot` | 只写代码、跑测试，不再启动 bot |
 
 `config.yaml` 必须搬出仓库：它是**被 git 跟踪**的文件，而 web 写面会改它——
 留在生产 clone 里，一次设置保存就把工作树弄脏，`git merge --ff-only` 直接失效。
@@ -247,7 +253,7 @@ docker compose -p agentdemo-test up -d
 **为什么不能只靠 `git pull && systemctl restart`**：重启指令要 root（或 sudoers），
 而更新脚本需要在服务重启后继续存活才能回滚。`/update` 的做法是让脚本跑在
 `systemd-run --user` 的**独立 cgroup**（`user@1000.service`）里——服务重启清理的是
-`agent-demo.service` 的 cgroup，脚本不受影响。`start_new_session=True` 不够：那只换
+`yunbot.service` 的 cgroup，脚本不受影响。`start_new_session=True` 不够：那只换
 会话/进程组，换不了 cgroup（2026-11-02 设计时发现，写在这里免得后来人重踩）。
 
 **命令面**（superuser 直执行，与 `/reboot` 同口径）：
@@ -300,14 +306,14 @@ QQ `/reboot` 与 web 重启一律拒绝——`os.execve` 自替换 **PID 不变*
 只留痕、不阻断回滚——回滚本身是恢复手段。
 
 **回退**：更新自动回滚之外，人工回退是 `git -C <prod> reset --hard <sha>` +
-`uv sync --locked` + `systemctl restart agent-demo`。首次迁移保留的旧目录与旧 unit
-（`/etc/systemd/system/agent-demo.service.bak-*`）是最后一道保险。
+`uv sync --locked` + `systemctl restart yunbot`。首次迁移前应手动备份旧目录与旧 unit
+文件；部署脚本不会自动改写或删除旧 unit。
 
 ### 开发库与合成数据（不碰生产）
 
 开发目录的 `.env` 指向独立库 `qqagent_dev`（生产是 `qqagent`），两边互不可见。
-切库前的原 `.env` 备份在仓库外（`~/apps/agent-demo-state/dev.env.bak-*`），生产
-自己的 `~/apps/agent-demo/.env` 始终没动过。
+切库前的原 `.env` 备份在仓库外（`~/apps/yunbot-state/dev.env.bak-*`），生产
+自己的 `~/apps/yunbot/.env` 始终没动过。
 
 ```bash
 # 一次性建库（库名带 dev/scratch/test 才会被下面的脚本接受）
@@ -331,7 +337,7 @@ python scripts/seed_dev_data.py --yes --truncate --users 50 --facts 3000
 1. `PORT=18080 HOST=127.0.0.1`（生产占着 8080，直接起会抢端口失败，但别赌）
 2. 确认 `data/cron/jobs.json`、`data/nudge.json` 不在——它们是从生产复制来的，
    加载后会按**真实投递目标**发提醒/主动消息。2026-11-03 已把这三份移到仓库外的
-   `~/apps/agent-demo-state/disabled-dev-20261103/`；要恢复时再拷回来
+   `~/apps/yunbot-state/disabled-dev-20261103/`；要恢复时再拷回来
 3. `data/backups/` 里还有旧的生产 dump（约 1.2G），dev 不需要；确认生产备份完好后
    删除即可，别留在开发目录里
 
@@ -390,7 +396,7 @@ age-keygen -o key.txt            # 本地生成密钥；输出里的 public key 
 # .env:
 # AGENT_BACKUP_ENCRYPT=age
 # AGENT_BACKUP_AGE_RECIPIENT=age1...
-python scripts/backup_db.py backup          # 产物：agent-demo-YYYY-MM-DD.sql.gz.age
+python scripts/backup_db.py backup          # 产物：yunbot-YYYY-MM-DD.sql.gz.age
 python scripts/backup_db.py verify <file>   # 只能校验 age 头 + sha256（无私钥不解密）
 age -d -i key.txt <file> > <file>.sql.gz    # 恢复前先解密（私钥离线保管）
 python scripts/backup_db.py restore <file>.sql.gz --yes
@@ -417,7 +423,7 @@ python scripts/backup_db.py restore-archive --since 2026-09-08 --yes   # 只恢�
 ```
 
 **恢复演练（强烈建议定期跑）**：没真恢复过的备份等于信仰。`scripts/drill_restore.py` 把整条链
-固化成一条命令：选最新备份 → verify（SHA256）→ 灌进固定名临时库 `agent_demo_scratch` → 行数对比
+固化成一条命令：选最新备份 → verify（SHA256）→ 灌进固定名临时库 `yunbot_scratch` → 行数对比
 （容忍备份后增量，`--max-drift-pct` 默认 10%）→ 向量抽查（等距样本 md5 + 非空率 + 列类型维度，
 空表也校验）→ `migrate` + `repair_schema` 自愈（备份排除 `schema_migrations`，恢复库必须能从空账本
 重建并通过启动修复）→ 清场。restore 的 stdout 抽水与进程退出共用 600s 总超时；异常输出不携带
@@ -438,10 +444,10 @@ python scripts/drill_restore.py --dry-run           # 只选最新备份 + verif
   按 restore 同口径解密再演练。
 - **共享 PG 实例请勿挂自动演练**：脚本建/删临时库用 `DROP DATABASE … WITH (FORCE)`，会踢掉
   该库上别人的连接（与 `scratch_db` 同名的固定库）。共用实例（多人开发/多部署）的机器请先
-  约定 `agent_demo_scratch` 独占，或只跑 `--dry-run`。
-- 演练目标库名是**固定字面量** `agent_demo_scratch`（由 `DATABASE_URL` 换 path 而来）：
+  约定 `yunbot_scratch` 独占，或只跑 `--dry-run`。
+- 演练目标库名是**固定字面量** `yunbot_scratch`（由 `DATABASE_URL` 换 path 而来）：
   配置错误最多打错实例，不会把恢复灌进 `DATABASE_URL` 指向的库本身；但病态情形（源库自己
-  就叫 `agent_demo_scratch`）会因当前连接占用被 PG 拒绝、fail-loud。
+  就叫 `yunbot_scratch`）会因当前连接占用被 PG 拒绝、fail-loud。
 
 **异地镜像（推荐开启）**：备份与原库在同一块盘时，挡得住误删、挡不住盘坏。设置
 `AGENT_BACKUP_MIRROR_DIR`（挂载的第二块盘 / NAS / 同步盘）后，每次备份会自动再复制一份到该
@@ -452,13 +458,13 @@ python scripts/drill_restore.py --dry-run           # 只选最新备份 + verif
 （`rsync` over SSH，断线可续，NAS 需有 `rsync`）：
 
 ```bash
-sudo cp scripts/systemd/agent-demo-mirror.{service,timer} /etc/systemd/system/
+sudo cp scripts/systemd/yunbot-mirror.{service,timer} /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now agent-demo-mirror.timer
-sudo systemctl start agent-demo-mirror.service   # 手动跑一次验收
+sudo systemctl enable --now yunbot-mirror.timer
+sudo systemctl start yunbot-mirror.service   # 手动跑一次验收
 ```
 
-脚本默认 `NAS_HOST=nas-backup`、`NAS_ROOT=/vol1/1000/backup/agent-demo`（按实际改），
+脚本默认 `NAS_HOST=nas-backup`、`NAS_ROOT=/vol1/1000/backup/yunbot`（按实际改），
 同步 `backups/`、`pgwal/`、`pgbase/`（后两者不存在时自动跳过），并对**远端最新一份**做
 SHA256 校验。它与内置 mirror 的区别：**不删除远端历史**，远端按 `KEEP_DAYS`（默认 30 天）
 独立清理，所以本地 `keep` 轮转不会连带删掉异地副本。NAS 侧建议再开文件系统快照，
@@ -468,31 +474,31 @@ SHA256 校验。它与内置 mirror 的区别：**不删除远端历史**，远�
 `MIRROR_HOST/MIRROR_ROOT`，VPS 版 unit 走 WG 内网 `10.10.0.1`，不暴露公网 SSH：
 
 ```bash
-sudo cp scripts/systemd/agent-demo-vps-mirror.{service,timer} /etc/systemd/system/
+sudo cp scripts/systemd/yunbot-vps-mirror.{service,timer} /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now agent-demo-vps-mirror.timer
+sudo systemctl enable --now yunbot-vps-mirror.timer
 ```
 
 默认 `KEEP_DAYS=30`（约 5.5 GB）、`MAX_GB=9` 目录级闸门（40 GB 盘只规划 10 GB）；
 同步前先删过期、再查 `du`，超限直接失败而不是塞满 VPS。VPS unit 另设
 `REQUIRE_PRIVATE_IP=1`：解析 `MIRROR_HOST` 必须落在私网段（WG 内网），防配置漂移
 把 9GB 明文 dump 推向公网主机。WG 断开时 timer 失败并在 journal 留痕，不会静默跳过；
-三个备份 unit 都挂 `OnFailure=agent-demo-backup-failure.service`（失败时一条
-`agent-demo-backup` tag 的 error 日志）。`backups` 目录缺失同样失败（bot 没产出
+三个备份 unit 都挂 `OnFailure=yunbot-backup-failure.service`（失败时一条
+`yunbot-backup` tag 的 error 日志）。`backups` 目录缺失同样失败（bot 没产出
 dump 时不允许"成功镜像空气"）。
 
 **U 盘离线冷备（可选的第三份）**：`scripts/backup_usb.sh` 把最新 dump、`.env`、
 `config.yaml`、自定义人格 md、provider/2FA 配置和 `data/{archive,workspace,budget,skills}`
-打成一个 `agent-demo-YYYY-MM-DD/` 目录写到 U 盘（带 `MANIFEST.sha256`），按 mtime
+打成一个 `yunbot-YYYY-MM-DD/` 目录写到 U 盘（带 `MANIFEST.sha256`），按 mtime
 保留最近 `KEEP` 份（默认 8）。U 盘未挂载（`mountpoint -q` 判定，**不是**目录存在性——
 挂载点目录拔盘后常驻）时跳过（exit 0，journal 留一条）；本地 dump 超过 30h 拒绝写入；
 先写临时目录、必含清单（dump/`.env`/`config.yaml`）硬断言 + 校验通过才替换当天目录，
 失败不会毁掉上一份。
 
 ```bash
-sudo cp scripts/systemd/agent-demo-usb-backup.{service,timer} /etc/systemd/system/
+sudo cp scripts/systemd/yunbot-usb-backup.{service,timer} /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now agent-demo-usb-backup.timer
+sudo systemctl enable --now yunbot-usb-backup.timer
 ```
 
 U 盘建议 ext4；service 统一 `UMask=0077`（rsync `--no-perms` 下 ext4 目标按 umask

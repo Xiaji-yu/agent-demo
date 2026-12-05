@@ -31,6 +31,7 @@ from dataclasses import dataclass
 from PIL import Image, ImageDraw
 
 from agentcore import tz
+from agentcore.render.branding import draw_brand_label
 from agentcore.render.fonts import ensure_font_probed, font_for
 from agentcore.render.fonts import font as _font
 from agentcore.render.style import INK, INK_SOFT, MUTED, PAPER, hatch
@@ -216,7 +217,7 @@ def _markdown_table_at(lines: list[str], start: int) -> tuple[list[str], int] | 
 
 def _table_image(markdown: str, max_w: int, max_h: int) -> Image.Image | None:
     """复用表格渲染器的列宽/护栏，再缩到正文面板宽度。"""
-    png = render_table_png(markdown)
+    png = render_table_png(markdown, show_brand=False)
     if png is None:
         return None
     with Image.open(io.BytesIO(png)) as source:
@@ -354,14 +355,13 @@ def _render(
     img = Image.new("RGB", (W, height), PAPER)
     draw = ImageDraw.Draw(img)
 
-    # 页眉：左侧 4px 墨方块 + 名称（用几何标记而非 ◆ 字形，避免字体缺字）
-    draw.rectangle((PAD, PAD + 4, PAD + 4, PAD + 8), fill=INK)
-    draw.text(
-        (PAD + 12, PAD),
-        "AGENT-DEMO",
-        font=_font(14, bold=True),
-        fill=INK,
-        anchor="la",
+    # 页眉：与其它机器人图片共用固定身份品牌行（不跟随人格）
+    draw_brand_label(
+        draw,
+        PAD,
+        PAD,
+        max_width=W - 2 * PAD - 120,
+        size=14,
     )
     draw.text(
         (W - PAD, PAD + 1),
@@ -407,7 +407,7 @@ def _render(
     y += body_h + GAP
 
     f_foot = _font(FOOT_SIZE)
-    left = footer or "agent-demo · text card"
+    left = footer or "YunBot · text card"
     f_left = font_for(left, FOOT_SIZE)
     draw.text(
         (PAD, y),

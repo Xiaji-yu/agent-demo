@@ -91,6 +91,7 @@ def render_help_image() -> bytes | None:
 
 
 def _render(Image, ImageDraw) -> bytes | None:
+    from agentcore.render.branding import draw_brand_label
     from agentcore.render.style import INK, INK_SOFT, LINE_SOFT, MUTED, PAPER, hatch
 
     title_f = _load_font(38)
@@ -116,14 +117,17 @@ def _render(Image, ImageDraw) -> bytes | None:
     img = Image.new("RGB", (_WIDTH, height), PAPER)
     draw = ImageDraw.Draw(img)
 
-    # 页眉品牌行（web .hdr__brand 的 ◆ + 等宽小字）。◆ 用多边形画而不是字体
-    # 字形：WQY 不保证收录 U+25C6，别赌豆腐块。
+    # 页眉品牌行与其它机器人图片共用固定身份；◆ 用几何标记避免字体缺字。
     brand_top = pad
-    d = 5
-    cx, cy = pad + d, brand_top + 12
-    draw.polygon([(cx, cy - d), (cx + d, cy), (cx, cy + d), (cx - d, cy)], fill=INK)
-    draw.text(
-        (pad + 2 * d + 8, brand_top + 2), "AGENT-DEMO · HELP", font=small_f, fill=MUTED
+    draw_brand_label(
+        draw,
+        pad,
+        brand_top + 2,
+        max_width=_WIDTH - 2 * pad - 140,
+        size=20,
+        color=MUTED,
+        marker="diamond",
+        suffix=" · HELP",
     )
     draw.text(
         (_WIDTH - pad, brand_top + 2),

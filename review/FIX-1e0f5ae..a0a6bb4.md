@@ -1,4 +1,6 @@
 # FIX：REVIEW-1e0f5ae..a0a6bb4 逐条修复记录
+> 项目已于 1.1.0 更名为 YunBot；下文旧路径/命令为历史证据
+
 
 对应评审：[`REVIEW-1e0f5ae..a0a6bb4.md`](REVIEW-1e0f5ae..a0a6bb4.md)（10 commit，2026-10-12）
 修复日期：2026-10-12（同日）

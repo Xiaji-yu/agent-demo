@@ -39,6 +39,7 @@ from typing import Any
 from PIL import Image, ImageDraw, ImageFont
 
 from agentcore import tz
+from agentcore.render.branding import BRAND_HEIGHT, draw_brand_bar
 from agentcore.render.fonts import (
     ensure_font_probed,  # noqa: F401  （测试/诊断经本模块调用）
     font_for,
@@ -225,7 +226,7 @@ def _blend(fg: RGB, alpha: float, bg: RGB) -> RGB:
 
 
 def _header_bottom() -> int:
-    return PAD + HOST_LINE_H + LIVE_LINE_H
+    return BRAND_HEIGHT + PAD + HOST_LINE_H + LIVE_LINE_H
 
 
 def metrics_top() -> int:
@@ -566,14 +567,15 @@ def _draw_spark(
 
 def _draw_header(draw: ImageDraw.ImageDraw, ov: Mapping[str, Any], ts: float) -> None:
     f_host = _font(HOST_SIZE, bold=True)
+    header_top = BRAND_HEIGHT + PAD
     draw.text(
-        (PAD, _baseline(PAD, HOST_LINE_H, f_host)),
+        (PAD, _baseline(header_top, HOST_LINE_H, f_host)),
         str(ov.get("host") or "总控台"),
         font=f_host,
         fill=INK,
         anchor="ls",
     )
-    live_top = PAD + HOST_LINE_H
+    live_top = header_top + HOST_LINE_H
     f_live = _font(LIVE_SIZE)
     base = _baseline(live_top, LIVE_LINE_H, f_live)
     cy = live_top + LIVE_LINE_H / 2
@@ -782,6 +784,7 @@ def _render(snapshot: Mapping[str, Any], now: float | None) -> bytes:
 
     img = _background(height)
     draw = ImageDraw.Draw(img)
+    draw_brand_bar(draw, W, pad=PAD)
     _draw_header(draw, ov, t1)
     # 页眉下的斜纹分隔条（web 的 .hatch）——塞进页眉与指标面板的既有 GAP，
     # 不动任何排版几何函数（它们被测试钉死）

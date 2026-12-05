@@ -19,8 +19,8 @@ source: main @ c16fc54（含 §6.8 人格权重修复 + /growth 命令）
 > **速查**：需要表格化总览（数据→存储→注入位置、表结构、每轮时序、衰减、配置）见
 > [memory-architecture-table.md](memory-architecture-table.md)。
 
-> **版本说明**：本文写于 2026-10-15，替代 2026-09-10 的旧文档
-> `agent-demo-memory-architecture.md`（已删除，git 历史 `dcf9fb6` 可查）。旧文存储层
+> **版本说明**：本文写于 2026-10-15，替代 2026-09-10 的旧记忆架构文档
+> （已删除，git 历史 `dcf9fb6` 可查）。旧文存储层
 > 框架仍准确但过期三处：`user_state` 当时只有 `persona` 列（现有
 > `chat_count`/`persona_growth`）、`sessions` 没有 `summary_upto_id`（其 §8 称滚动
 > 摘要未实现）、完全没有人格成长层——本文已全部补上，并新增「注入顺序即优先级」

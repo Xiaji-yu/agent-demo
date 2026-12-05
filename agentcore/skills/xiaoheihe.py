@@ -385,7 +385,7 @@ async def fetch_post(link_id: str) -> tuple[dict | None, str]:
                 "GET",
                 _API_BASE + _API_PATH,
                 params=params,
-                headers={"User-Agent": "Mozilla/5.0 (agent-demo)"},
+                headers={"User-Agent": "Mozilla/5.0 (yunbot)"},
             ) as resp:
                 if resp.status_code >= 400:
                     return None, f"抓取失败：HTTP {resp.status_code}"

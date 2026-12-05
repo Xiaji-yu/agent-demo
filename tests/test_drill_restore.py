@@ -259,10 +259,10 @@ class TestCreateScratch:
             drill, "_admin_url", lambda: "postgresql://u:sekret@h:5432/qqagent"
         )
         url = await drill._create_scratch()
-        assert url == "postgresql://u:sekret@h:5432/agent_demo_scratch"
+        assert url == "postgresql://u:sekret@h:5432/yunbot_scratch"
         assert admin.executed == [
-            "DROP DATABASE IF EXISTS agent_demo_scratch WITH (FORCE)",
-            "CREATE DATABASE agent_demo_scratch",
+            "DROP DATABASE IF EXISTS yunbot_scratch WITH (FORCE)",
+            "CREATE DATABASE yunbot_scratch",
         ]
         # 密码不得进 stdout（cron 日志泄漏面）
         assert "sekret" not in capsys.readouterr().out
@@ -324,7 +324,7 @@ def _patch_happy_path(monkeypatch, tmp_path, *, keep: bool = False):
 
     async def fake_create():
         calls["scratched"] += 1
-        return "postgresql://u@h:5432/agent_demo_scratch?password=S3cr3t!pw"
+        return "postgresql://u@h:5432/yunbot_scratch?password=S3cr3t!pw"
 
     monkeypatch.setattr(drill, "_create_scratch", fake_create)
 
@@ -409,7 +409,7 @@ class TestRunFlow:
 
         async def no_create():
             scratched.append(1)
-            return "postgresql://u:p@h/agent_demo_scratch"
+            return "postgresql://u:p@h/yunbot_scratch"
 
         monkeypatch.setattr(drill, "_create_scratch", no_create)
         assert await drill.run(_args()) == 1

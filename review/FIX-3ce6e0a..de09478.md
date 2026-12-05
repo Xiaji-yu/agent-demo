@@ -1,4 +1,6 @@
 # 修复记录：REVIEW-3ce6e0a..de09478（2H / 6M / L 项）
+> 项目已于 1.1.0 更名为 YunBot；下文旧路径/命令为历史证据
+
 
 对应评审：[REVIEW-3ce6e0a..de09478.md](REVIEW-3ce6e0a..de09478.md)。
 本记录覆盖：评审范围 4 个 commit 的 M 级修复 + 未提交变更（ssh_run / reboot 回执 /

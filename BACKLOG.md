@@ -2,7 +2,7 @@
 
 > **基线**：`main @ ba0b33f`（A2 已提交）+ DDL 笔误修复；M0–M5 已落地；M6 仍为空壳；
 > **M7 已全部落地**（调度面五个 job + 成本预算 + 日志归档 + 定时内容推送）
-> **规模**：<!-- DOCS-STATS:BEGIN（机器生成勿手改：scripts/check_review_docs.py --write-stats 维护 / --check-stats 核对） -->测试 106 个文件（**4136 收集：4053 通过 + 83 跳过**——`pytest -q` 实测 2026-12-03）<!-- DOCS-STATS:END -->；上一基线 2026-10-07 REVIEW-de09478..workdir 全量修复
+> **规模**：<!-- DOCS-STATS:BEGIN（机器生成勿手改：scripts/check_review_docs.py --write-stats 维护 / --check-stats 核对） -->测试 110 个文件（**4169 收集：4086 通过 + 83 跳过**——`pytest -q` 实测 2026-12-05）<!-- DOCS-STATS:END -->；上一基线 2026-10-07 REVIEW-de09478..workdir 全量修复
 > （本机 Windows 同套件实测收集 3896 条：3700 通过 + 105 跳过 + 91 条 Windows 存量环境失败〔须 `PYTHONUTF8=1`
 > + O_NOFOLLOW/fcntl shim 才测得：`os.O_NOFOLLOW` 缺失、GBK locale 读 UTF-8、缺 docker/systemctl/cat/ps/df、
 > WinError1314、st_mode 无 POSIX 权限位、负时间戳 OSError〕；本机 105 条跳过里 28 条是 Windows 专属（POSIX
@@ -75,7 +75,7 @@
 
 ## 1. 下一步必要项（P0/P1）
 
-### A 组：钱与容量 —— 从 demo 转可用的门槛
+### A 组：钱与容量 —— 生产可用性的门槛
 
 **A1（P0）token 用量统计 + `/cost` + 日预算熔断**　*已完成（`be13897`）*
 - **现状（更新，2026-09-11）**：已落地 `agentcore/budget.py`（按日账本 + 软/硬闸门 + 成本估算），
@@ -278,7 +278,7 @@ key-value override，动 store 双实现契约）；"动 .env" 触碰"全部 env
 | 编号 | 项 | 为什么 | 做 |
 |---|---|---|---|
 | **2.1（P0）** | **PG 侧测试进 CI** ⭐ | 实测 32 个跳过**全部**是 `TEST_DATABASE_URL` 门控，CI 无 PG service → store / restore / replay 这些最危险的代码**零回归保护** | CI 加 `postgres:16`+pgvector service 并导出 `TEST_DATABASE_URL`（conftest 已有防误连生产库断言）；顺带加 3.11/3.12 矩阵 |
-| **2.2（P0）** | **恢复演练脚本** ⭐ | ✅ **已落地**（2026-11-08）：① 人工演练通过（生产 `qqagent` 632MB：立即 pg_dump 176M → verify → `agent_demo_scratch` restore → 8 表行数差 0 + 向量指纹一致 → migrate 账本自愈 OK → 清场）；② 固化为 `scripts/drill_restore.py`（find 最新备份 → verify → 建临时库 → restore → 行数对比〔容忍备份后增量 `--max-drift-pct` 默认 10%〕→ 向量抽查〔等距样本 md5 + 维度〕→ migrate 账本自愈 → 成功清场/失败留现场）。写面只有固定名临时库、源库只读、密码不进 stdout（cron 日志安全）；`load_dotenv(find_dotenv(usecwd=True))` 必须在部署目录下跑（否则读到另一份部署的 .env、源库对不上必然红——实测踩过）。回归 `tests/test_drill_restore.py` 23+1PG（变异复核 7/7 必红，台账见该文件末注释）；`BACKUP_EXCLUDED_TABLES` 提为 `db_backup` 模块常量（drill 与 pg_dump 排除清单单一事实源）。**注意**：统计四表与 `schema_migrations` 设计内排除，群聚合历史灾难后不可再生；生产部署在 `/home/xiaji/apps/agent-demo`（库 `qqagent`），与本仓库 `.env` 指向的 `qqagent_dev` 是两个库。**残余（可选）**：挂 systemd timer / crontab 定期自动跑 |
+| **2.2（P0）** | **恢复演练脚本** ⭐ | ✅ **已落地**（2026-11-08）：① 人工演练通过（生产 `qqagent` 632MB：立即 pg_dump 176M → verify → `yunbot_scratch` restore → 8 表行数差 0 + 向量指纹一致 → migrate 账本自愈 OK → 清场）；② 固化为 `scripts/drill_restore.py`（find 最新备份 → verify → 建临时库 → restore → 行数对比〔容忍备份后增量 `--max-drift-pct` 默认 10%〕→ 向量抽查〔等距样本 md5 + 维度〕→ migrate 账本自愈 → 成功清场/失败留现场）。写面只有固定名临时库、源库只读、密码不进 stdout（cron 日志安全）；`load_dotenv(find_dotenv(usecwd=True))` 必须在部署目录下跑（否则读到另一份部署的 .env、源库对不上必然红——实测踩过）。回归 `tests/test_drill_restore.py` 23+1PG（变异复核 7/7 必红，台账见该文件末注释）；`BACKUP_EXCLUDED_TABLES` 提为 `db_backup` 模块常量（drill 与 pg_dump 排除清单单一事实源）。**注意**：统计四表与 `schema_migrations` 设计内排除，群聚合历史灾难后不可再生；生产部署在 `/home/xiaji/apps/yunbot`（库 `qqagent`），与本仓库 `.env` 指向的 `qqagent_dev` 是两个库。**残余（可选）**：挂 systemd timer / crontab 定期自动跑 |
 | 2.3（P1） | **Dockerfile** | README 自己写「根治方案是容器/独立低权用户运行」，但 compose 里只有 `db`，安全声明未兑现 | 单容器 + 非 root + `--cap-drop ALL` + 出口白名单；**不要挂 `docker.sock`**（改用镜像内 `postgresql-client` 直连 `db`） |
 | 2.4（P2） | `/healthz` + 轻量 `/metrics` | fastapi driver 自带 HTTP 服务，成本很低 | turn 数、LLM 耗时、错误率、缓存命中 |
 | 2.5（P2） | `config.yaml` pydantic 校验 + 结构化日志（turn_id 串联） | 字段写错只静默用默认值；一次 turn 的步骤散在各处 INFO | 启动 fail-fast；turn_id 串起 LLM/skill 调用 |
@@ -307,7 +307,7 @@ key-value override，动 store 双实现契约）；"动 .env" 触碰"全部 env
 - **迭代 4（体验）**：C1 重试退避 → C3 工具并行 → C2 turn 超时 → 群聊免前缀窗口
 - **之后**：2.3 Dockerfile → 落地后再评估 M6
 
-> 一句话：功能面（记忆/人格/技能/RAG/沙箱/备份）已超出 demo 水准，
+> 一句话：功能面（记忆/人格/技能/RAG/沙箱/备份）已达到生产可用水准，
 > 现在缺的是「能不能放心让它多说话」——看得见花钱、扛得住长会话、
 > 用户能删掉自己的记忆、以及一份**真演练过**的备份。
 
@@ -482,7 +482,7 @@ PG 契约测试接入 CI、`CONTRIBUTING` 版本号 3.11、`.env.example` 补 `A
 | 存量数据蒸馏（2026-10-15 22:39 已执行） | 改注入逻辑只能防**新**文本，库里 2 条旧记录仍含降格描述。按新约束用 LLM 重写（删"描述助手自身语气/风格变化"的句子，保留称呼偏好与共同经历）：`2224****` 500→**315 字**、`3865067623` 148→**67 字**。执行前全量备份到 `data/backups/persona_growth-20261015-223903.jsonl`（需回滚时手工 UPDATE 还原）；写入侧同样过 `neutralize_fence_lookalikes` 并截断到 500 |
 | 新增命令 | `/growth [QQ]` 查看成长层原文、`/growth clear [QQ]` 清空（均仅 SUPERUSERS）——此前 `/reset` 只清消息不动 `user_state.persona_growth`，要清它只能手工连库写 SQL。清空前回显原文前 200 字；对无记录用户幂等提示、不谎报成功；轮数计数不重置（清的是文本不是相处历史） |
 | 回归 | `tests/test_persona_growth.py` 新增 `TestGrowthDoesNotDilutePersona`（6 条：位置必须排在 facts 之后 / 人格段主权声明 / 成长层框架让人格 / 段后回锚 / 无成长层不出回锚 / 无人格无成长层措辞）+ `TestReviewPromptForbidsPersonaDilution`（5 条：删掉相处模式项 / 禁词清单 / 范围收窄 / 合并丢弃冲突 / 约束真的到达 LLM 调用）+ `TestGrowthMaxCharsClamp`（2 条构造层兜底）；`tests/test_store_contract.py` 成长层契约补 `clear_persona_growth` 双实现一致性 4 断言；`tests/test_admin_import.py` 新增 `TestGrowthCmdRule`（14 条：6 种合法形态 / 8 种非法形态含全角数字与过短过长 QQ / 权限门 / self 过滤挂在 rule 上）+ `TestGrowthCmdHandler`（6 条：清空/查看 × 有/无记录 × 显式 QQ + 存储失败只回一句）+ `TestGrowthMaxCharsSemantics`（4 条 env 解析）。**变异复核 4/4**：成长层移回 facts 之前 / 删掉「以人格设定为准」/ 删掉禁降格约束 / 把 finish 圈回 try 内（重犯 §5 老坑，实测管理员会收到「已清空…」+「操作失败」两条矛盾回复）分别被对应用例抓住，还原后与备份逐字节一致 |
-| 验收 | 默认套件 `pytest -q`：**2447 通过 + 58 跳过**；**带 PG 全量套件：2515 通过 + 9 跳过**（PG 用例全部跑起，比默认多 68 个）；ruff check + format --check 全绿。**PG 双实现已验证（2026-10-15）**：`tests/test_store_contract.py` 在 `qqagent_test` 与全新空库上各 **36 passed**（含 `test_persona_growth_contract[pg]`，`clear_persona_growth` 的 4 条契约断言）；变异复核追加 1 项——去掉 PG 侧 `WHERE persona_growth IS NOT NULL` 后仅 `[pg]` 红、`[memory]` 仍绿，证明契约真的锁死了双实现一致（而非恒真断言）。测试库已重建为严格 CI 等价的空库，三个手工 scratch 库（`qqagent_scratch_contract`/`agent_demo_pgtest`/`qqagent_freshtest`）已清理，测试库策略写入 AGENTS.md §3 |
+| 验收 | 默认套件 `pytest -q`：**2447 通过 + 58 跳过**；**带 PG 全量套件：2515 通过 + 9 跳过**（PG 用例全部跑起，比默认多 68 个）；ruff check + format --check 全绿。**PG 双实现已验证（2026-10-15）**：`tests/test_store_contract.py` 在 `qqagent_test` 与全新空库上各 **36 passed**（含 `test_persona_growth_contract[pg]`，`clear_persona_growth` 的 4 条契约断言）；变异复核追加 1 项——去掉 PG 侧 `WHERE persona_growth IS NOT NULL` 后仅 `[pg]` 红、`[memory]` 仍绿，证明契约真的锁死了双实现一致（而非恒真断言）。测试库已重建为严格 CI 等价的空库，三个手工 scratch 库（`qqagent_scratch_contract`/`yunbot_pgtest`/`qqagent_freshtest`）已清理，测试库策略写入 AGENTS.md §3 |
 | 教训 | ①**同一职责域的两段文本挨着放，短的那段赢**：人格 md 靠叙事与细节立人设，关系成长靠密指令说话，把后者放在前者正后方等于让它覆盖前者——"分层注入"不等于"平级注入"，派生数据必须放在结构上更低的位置；②生成侧的约束要和注入侧的约束**同时**收，只改注入框架不改生产 prompt，LLM 仍会持续产出降格文本；③只有一个开关（整体开/关）的功能不配谈"调优"，阈值类旋钮至少要暴露上限 |
 | 追加整改（2026-10-15 23:00，回应"会不会随时间变臃肿"） | ①**截断改句子边界**：旧实现两处裸切片（`proposal[:300]` 与 `merged[:500]`），LLM 不守字数时会把最后一句话切成半句（实测落库 500 字、末尾「…第19句话」）。新增 `_clip_at_sentence`：只在 `[limit*0.7, limit]` 区间内找最靠后句终符，标点稀疏时退化为硬截断——否则两段式记录会被整段砍掉（实测把 limit 前唯一的换行符当边界，500 字记录只剩 5 字）。`_propose` 的提议截断是同款缺陷的另一个入口，由端到端用例抓住；②**合并 prompt 给出写入优先级**：旧措辞「保留仍然有效的…去掉过时或重复的」是空话，LLM 保守偏差下倾向全留 → 500 字额度被最旧话题占据。改为「称呼偏好 > 最近进展 > 较早话题，字数不够主动删最旧的」；③**字数曲线日志**：`persona growth merged: user=%s chars=%d (old=%d proposal=%d cap=%d)`，配合 `/growth` 区分"该调温"与"该清理"。**长度不会膨胀**（两道截断封顶，实测第 2 次确认即到顶、12 轮模拟无增长）；会恶化的是语义信噪比，这是当前已知的残留取舍 |
 
@@ -650,7 +650,7 @@ P1 七组已随 1.0.7 落地（FIX §7/§9，main 侧 commit 号映射见其 §7
 
 | 项 | 内容 |
 |---|---|
-| 现象 | 用户问「人格约束的话语简短没有生效吗」。查生产（`/home/xiaji/apps/agent-demo`，systemd `agent-demo.service`）与 superuser（QQ 2224****）的私聊（session 68，881 条）：最近 60 条非空 assistant 回复**中位 298 字**、一半超 300 字、仅 3 条 ≤50 字——「简短」档位明显未遵循。进一步查日志发现真因不在人格文案：`agent.log` 里每轮私聊都刷 `WARNING agentcore.loop.engine: configured persona 'yun' not found (group=None user=2224****); falling back` |
+| 现象 | 用户问「人格约束的话语简短没有生效吗」。查生产（`/home/xiaji/apps/yunbot`，systemd `yunbot.service`）与 superuser（QQ 2224****）的私聊（session 68，881 条）：最近 60 条非空 assistant 回复**中位 298 字**、一半超 300 字、仅 3 条 ≤50 字——「简短」档位明显未遵循。进一步查日志发现真因不在人格文案：`agent.log` 里每轮私聊都刷 `WARNING agentcore.loop.engine: configured persona 'yun' not found (group=None user=2224****); falling back` |
 | 根因 | 双因素叠加：① 「人格落点迁 `data/personas`（运行时权威目录）」改造上线时，`PersonaManager` 的默认目录从包内改为 `data/personas`，但**首启播种只在 `load_manager()` 里**——而 `plugins/qq_agent_adapter/__init__.py:1043` 装配处用的是裸 `PersonaManager()`，`load_manager()` 全仓零调用点（死代码，与 2026-09-30 `/reboot` 漏接线同型）；② 生产 `data/personas/` 目录不存在时 `_scan()` 只报一次 `personas dir not found` 就返回空 → **所有配置人格逐轮回退默认 assistant**。而生产 checkout 的包内模板目录只剩 assistant/fortune_teller 两个——`yun.md` 曾于 09-09（a43f802）被定为「个人自用人格不入库」（gitignore），生产 checkout 后续更新时物理消失，`DeepSeek.md` 同为 git 外新增。云崽味仅由 `persona_growth`（459 字成长层）+ 历史风格惯性维持，人格正文（含全部长度档位）自 11-03（日志滚动上限，实际可能更早）起从未进过 prompt |
 | 佐证 | 日志逐日统计 `persona 'yun' not found`：11-03 至 11-17 每天全量命中（25/47/16/22/37/15/21/23/23/33/40/2/9/18/4 次，全为 superuser 私聊触发）；`data/personas/` 目录不存在；生产包内模板 `ls agentcore/personas/*.md` 仅 2 个；`grep -rn load_manager` 仅定义无调用；`group_persona` 表 6 个群（5×yun + 1×DeepSeek）与 `user_state` 的 superuser persona=yun 全部受影响 |
 | 修复 | ① **开发仓**：装配改 `load_manager()`（带首启播种）；② **生产止血**（未重启、人格 2s TTL 热加载即生效）：在生产跑一次 `load_manager()` 播种出厂模板 + 拷入新版 `yun.md` 与 `DeepSeek.md`（0600），`PersonaManager().list()` 复核 4 人格全可见；③ **人格收紧**（用户需求：除故障排查等专业语境外 20–50 字/条）：`yun.md`「说话长度与节奏」重写——默认每条 20–50 字、内容多按语义拆多条连发，放长例外收敛为「故障排查/代码/报错/配置/步骤」「用户明确要详细」「用户难过」三种；④ **发送侧配套**（「按正常语义逐条发送」此前机制上不可能）：`outbound.py` `split_message` 新增**空行 = 语义边界**——围栏感知的空行预切分（``` 围栏内空行不是边界，代码块不拦腰切断），空行分隔的短段各自独立成条、不再被贪心拼装（此前两段 40 字会被拼成一条 82 字，总长 ≤100 时更是直接单条返回）；`deliver_reply` 新增**纯语义短段例外**：chunks 与空行段完全一致（无硬切）且 ≤6 段时逐条发送（`SHORT_BURST_SEGMENTS=6`），不再第 4 段就折叠成合并转发卡片 |

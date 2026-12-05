@@ -1,4 +1,6 @@
 # FIX-e55cab5..4d5c1b8
+> 项目已于 1.1.0 更名为 YunBot；下文旧路径/命令为历史证据
+
 
 对应 [REVIEW-e55cab5..4d5c1b8.md](REVIEW-e55cab5..4d5c1b8.md)（M1–M6 + L 批）。
 

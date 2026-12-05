@@ -22,6 +22,7 @@ from dataclasses import dataclass
 
 from PIL import Image, ImageDraw
 
+from agentcore.render.branding import add_brand_bar
 from agentcore.render.fonts import ensure_font_probed, font_for
 from agentcore.render.fonts import font as _font
 from agentcore.render.style import (
@@ -233,6 +234,7 @@ def _render(title: str, rows: list[RankRow], total: int, peak_text: str) -> byte
         width=3,
     )
 
+    img = add_brand_bar(img, pad=PAD)
     buf = io.BytesIO()
     img.save(buf, format="PNG", optimize=True)
     return buf.getvalue()

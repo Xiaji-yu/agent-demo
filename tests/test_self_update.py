@@ -103,12 +103,29 @@ class TestPreflight:
         monkeypatch.setattr(update, "_pid_runs_this_checkout", lambda pid: False)
         assert update.main_pid() is None
         assert seen == [
-            ["systemctl", "show", "-p", "MainPID", "--value", update.UNIT],
-            ["systemctl", "--user", "show", "-p", "MainPID", "--value", update.UNIT],
-        ], "system 总线的 PID 归属不对时还要试 user 总线（deploy.py --user 形态）"
+            ["systemctl", "show", "-p", "MainPID", "--value", unit]
+            for unit in update.UNIT_CANDIDATES
+        ] + [
+            ["systemctl", "--user", "show", "-p", "MainPID", "--value", unit]
+            for unit in update.UNIT_CANDIDATES
+        ], "system 总线的 PID 归属不对时还要试 user 总线与旧 unit（升级兼容）"
 
         monkeypatch.setattr(update, "_pid_runs_this_checkout", lambda pid: True)
         assert update.main_pid() == 999999
+
+    def test_main_pid_falls_back_to_legacy_unit(self, monkeypatch):
+        seen = []
+
+        def fake_run(argv, **kwargs):
+            seen.append(argv)
+            if argv[-1] == "yunbot":
+                return _proc(stdout="0\n")
+            return _proc(stdout="4242\n")
+
+        monkeypatch.setattr(update, "_run", fake_run)
+        monkeypatch.setattr(update, "_pid_runs_this_checkout", lambda pid: pid == 4242)
+        assert update.main_pid() == 4242
+        assert seen[-1][-1] == "agent-demo"
 
     def test_pid_ownership_check_reads_proc(self, monkeypatch):
         """_pid_runs_this_checkout：cmdline 含 bot.py 且路径属于本 checkout。"""
@@ -134,12 +151,12 @@ class TestPreflight:
     def test_pid_ownership_rejects_prefix_overlap(self, monkeypatch):
         """M3（REVIEW-6867995..e079b8d）：路径前缀重叠的残留 checkout 不得采信。
 
-        ``agent-demo.bak`` / ``agent-demo2`` 的 cmdline 同样含 ``bot.py`` 与 ROOT
+        ``yunbot.bak`` / ``yunbot2`` 的 cmdline 同样含 ``bot.py`` 与 ROOT
         子串——裸子串匹配会误采信并 SIGTERM 旧部署的进程；按 argv 解出脚本
         路径、realpath 后必须逐段等于本 checkout 的 bot.py。
         """
-        monkeypatch.setattr(update, "ROOT", Path("/srv/agent-demo"))
-        for intruder in ("/srv/agent-demo.bak", "/srv/agent-demo2"):
+        monkeypatch.setattr(update, "ROOT", Path("/srv/yunbot"))
+        for intruder in ("/srv/yunbot.bak", "/srv/yunbot2"):
             payload = f"{intruder}/.venv/bin/python\0{intruder}/bot.py\0".encode()
             monkeypatch.setattr(update.Path, "read_bytes", lambda self, _p=payload: _p)
             assert update._pid_runs_this_checkout(1) is False, (
@@ -148,7 +165,7 @@ class TestPreflight:
         monkeypatch.setattr(
             update.Path,
             "read_bytes",
-            lambda self: b"/srv/agent-demo/.venv/bin/python\0/srv/agent-demo/bot.py\0",
+            lambda self: b"/srv/yunbot/.venv/bin/python\0/srv/yunbot/bot.py\0",
         )
         assert update._pid_runs_this_checkout(1) is True
 
@@ -157,13 +174,13 @@ class TestPreflight:
 
         cwd 读不到（权限 / 已退出）就验不了归属，fail-closed 不采信。
         """
-        monkeypatch.setattr(update, "ROOT", Path("/srv/agent-demo"))
+        monkeypatch.setattr(update, "ROOT", Path("/srv/yunbot"))
         monkeypatch.setattr(
             update.Path,
             "read_bytes",
-            lambda self: b"/srv/agent-demo/.venv/bin/python\0bot.py\0",
+            lambda self: b"/srv/yunbot/.venv/bin/python\0bot.py\0",
         )
-        monkeypatch.setattr(update.os, "readlink", lambda _p: "/srv/agent-demo")
+        monkeypatch.setattr(update.os, "readlink", lambda _p: "/srv/yunbot")
         assert update._pid_runs_this_checkout(7) is True
 
         def _boom(_p):

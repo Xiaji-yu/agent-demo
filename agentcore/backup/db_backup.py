@@ -115,33 +115,46 @@ def _backup_encryption() -> tuple[str, str] | None:
 
 
 # ---------- 工具探测 ----------
-def find_pg_dump() -> tuple[list[str], str] | None:
-    """返回 (执行前缀, 说明)。宿主机有 pg_dump 直接用；否则尝试 docker exec。"""
-    if shutil.which("pg_dump"):
-        return (["pg_dump"], "local pg_dump")
-    if shutil.which("docker"):
-        container = os.getenv("PG_CONTAINER", "agent-demo-db-1")
+def _pg_container_candidates() -> list[str]:
+    """显式配置优先；未配置时兼容新默认容器与改名前的旧容器。"""
+    explicit = (os.getenv("PG_CONTAINER") or "").strip()
+    if explicit:
+        return [explicit]
+    return ["yunbot-db-1", "agent-demo-db-1"]
+
+
+def _container_tool(tool: str) -> tuple[list[str], str] | None:
+    if not shutil.which("docker"):
+        return None
+    for container in _pg_container_candidates():
         try:
             probe = subprocess.run(
-                ["docker", "exec", container, "which", "pg_dump"],
+                ["docker", "exec", container, "which", tool],
                 capture_output=True,
                 text=True,
                 timeout=20,
             )
         except (subprocess.TimeoutExpired, OSError):
-            # M（REVIEW-a604023..679c9b3）：docker 守护无响应时原实现让异常逃出
-            # backup_database 的 RuntimeError 捕获范围 → strategy="auto" 直接失败、
-            # 不回退 JSONL。这里退化为"容器方式不可用"。
             logger.warning(
-                "docker exec 探测 pg_dump 失败/超时，判定为不可用", exc_info=True
+                "docker exec 探测 %s 失败/超时（container=%s）",
+                tool,
+                container,
+                exc_info=True,
             )
-            return None
+            continue
         if probe.returncode == 0:
             return (
-                ["docker", "exec", "-i", container, "pg_dump"],
-                f"pg_dump in container {container}",
+                ["docker", "exec", "-i", container, tool],
+                f"{tool} in container {container}",
             )
     return None
+
+
+def find_pg_dump() -> tuple[list[str], str] | None:
+    """返回 (执行前缀, 说明)。宿主机有 pg_dump 直接用；否则尝试 docker exec。"""
+    if shutil.which("pg_dump"):
+        return (["pg_dump"], "local pg_dump")
+    return _container_tool("pg_dump")
 
 
 def _dsn_parts(db_url: str) -> dict:
@@ -372,7 +385,7 @@ async def backup_database(
     *,
     keep: int = DEFAULT_KEEP,
     strategy: str = "auto",
-    tag: str = "agent-demo",
+    tag: str = "yunbot",
     mirror_dir: str | Path | None = None,
 ) -> dict:
     """做一次备份，返回 {path, strategy, bytes, pruned, mirrored, mirror_path}。
@@ -447,7 +460,7 @@ async def backup_database(
 
 
 def _mirror_backup(
-    src: Path, mirror_dir: Path, keep: int, tag: str = "agent-demo"
+    src: Path, mirror_dir: Path, keep: int, tag: str = "yunbot"
 ) -> tuple[bool, str | None]:
     """把备份复制到镜像目录并轮转。返回 (是否成功, 目标路径)。"""
     try:
@@ -781,32 +794,42 @@ def _unjsonable(row: dict) -> dict:
     return out
 
 
-def list_backups(
-    out_dir: str | Path = DEFAULT_DIR, tag: str = "agent-demo"
-) -> list[dict]:
+def _backup_tags(tag: str) -> tuple[str, ...]:
+    """新 tag 兼容改名前的备份；显式旧 tag 与自定义 tag 仍只匹配自身。"""
+    if tag == "yunbot":
+        return ("yunbot", "agent-demo")
+    return (tag,)
+
+
+def list_backups(out_dir: str | Path = DEFAULT_DIR, tag: str = "yunbot") -> list[dict]:
     out = Path(out_dir)
     if not out.is_dir():
         return []
     items = []
-    for p in sorted(out.glob(f"{tag}-*")):
-        if not (p.name.endswith(".gz") or p.name.endswith(".age")):
-            continue  # .sha256 / .schema.json / .part 不算备份
-        stat = p.stat()
-        if p.name.endswith(".sql.gz.age"):
-            kind = "pg_dump_encrypted"
-        elif p.name.endswith(".sql.gz"):
-            kind = "pg_dump"
-        else:
-            kind = "jsonl"
-        items.append(
-            {
-                "path": str(p),
-                "name": p.name,
-                "bytes": stat.st_size,
-                "mtime": stat.st_mtime,
-                "kind": kind,
-            }
-        )
+    seen: set[Path] = set()
+    for prefix in _backup_tags(tag):
+        for p in sorted(out.glob(f"{prefix}-*")):
+            if p in seen:
+                continue
+            seen.add(p)
+            if not (p.name.endswith(".gz") or p.name.endswith(".age")):
+                continue  # .sha256 / .schema.json / .part 不算备份
+            stat = p.stat()
+            if p.name.endswith(".sql.gz.age"):
+                kind = "pg_dump_encrypted"
+            elif p.name.endswith(".sql.gz"):
+                kind = "pg_dump"
+            else:
+                kind = "jsonl"
+            items.append(
+                {
+                    "path": str(p),
+                    "name": p.name,
+                    "bytes": stat.st_size,
+                    "mtime": stat.st_mtime,
+                    "kind": kind,
+                }
+            )
     return sorted(items, key=lambda i: i["mtime"], reverse=True)
 
 
@@ -896,7 +919,7 @@ def _remove_backup(path: Path) -> bool:
 
 
 def prune_backups(
-    out_dir: str | Path = DEFAULT_DIR, keep: int = DEFAULT_KEEP, tag: str = "agent-demo"
+    out_dir: str | Path = DEFAULT_DIR, keep: int = DEFAULT_KEEP, tag: str = "yunbot"
 ) -> list[str]:
     """先删校验失败的备份（坏 gzip/坏行/校验和不符——半截备份比没有更危险，
     还会顶着「最新」的 mtime 把好备份挤掉），保留期只对通过校验的文件计数。
@@ -908,7 +931,13 @@ def prune_backups(
     valid = []
     # 硬 kill 的 .part 残留不在 list_backups 结果里（只收 .gz），会永久滞留
     try:
-        stale_parts = sorted(Path(out_dir).glob(f"{tag}-*.part"))
+        stale_parts = sorted(
+            {
+                part
+                for prefix in _backup_tags(tag)
+                for part in Path(out_dir).glob(f"{prefix}-*.part")
+            }
+        )
     except OSError:
         stale_parts = []
     for part in stale_parts:
@@ -1003,21 +1032,10 @@ def _restore_sql(db_url: str, path: Path, dry_run: bool) -> dict:
     spec = None
     if shutil.which("psql"):
         spec = (["psql"], "local psql")
-    elif shutil.which("docker"):
+    else:
         # 与 find_pg_dump 同款探测：容器名错/容器里没有 psql 时立刻给出
         # 可行动的错误，而不是等到 SQL 喂到一半才以非零退出暴露
-        container = os.getenv("PG_CONTAINER", "agent-demo-db-1")
-        try:
-            probe = subprocess.run(
-                ["docker", "exec", container, "which", "psql"],
-                capture_output=True,
-                text=True,
-                timeout=20,
-            )
-        except (subprocess.TimeoutExpired, OSError):
-            probe = None
-        if probe is not None and probe.returncode == 0:
-            spec = (["docker", "exec", "-i", container, "psql"], f"psql in {container}")
+        spec = _container_tool("psql")
     if spec is None:
         raise RuntimeError("没有 psql 可用，无法恢复 .sql.gz（可改用 JSONL 备份）")
     prefix, desc = spec

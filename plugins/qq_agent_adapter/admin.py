@@ -194,7 +194,7 @@ def _build_status_lines() -> list[str]:
         skill_count = 0
 
     lines = [
-        "agent-demo 运行状态：",
+        "YunBot 运行状态：",
         f"记忆后端：{backend}",
         f"模型：{model}",
         f"已装 skill：{skill_count} 个",

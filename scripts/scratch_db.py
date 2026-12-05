@@ -8,7 +8,7 @@
     python scripts/scratch_db.py drop --yes        # 删库
     TEST_DATABASE_URL=<打印出来的串> pytest tests/test_pg_store.py
 
-临时库名固定为 agent_demo_scratch（不再支持 --name：动态标识符拼 DDL 无法通过
+临时库名固定为 yunbot_scratch（不再支持 --name：动态标识符拼 DDL 无法通过
 Mimosa 污点扫描，固定名足够覆盖本项目的演练流程）。
 
 M12（REVIEW-c472e56..733f57e）：create/drop 都要求显式 ``--yes``——固定库名 +
@@ -24,7 +24,7 @@ import os
 import sys
 import urllib.parse as up
 
-SCRATCH_DB = "agent_demo_scratch"  # 固定常量：DDL 一律写字面量，不做任何拼接/格式化
+SCRATCH_DB = "yunbot_scratch"  # 固定常量：DDL 一律写字面量，不做任何拼接/格式化
 
 
 def _admin_url() -> str:
@@ -68,8 +68,8 @@ async def create(yes: bool) -> None:
         raise SystemExit(2)
     admin = await _connect(_admin_url())
     try:
-        await admin.execute("DROP DATABASE IF EXISTS agent_demo_scratch WITH (FORCE)")
-        await admin.execute("CREATE DATABASE agent_demo_scratch")
+        await admin.execute("DROP DATABASE IF EXISTS yunbot_scratch WITH (FORCE)")
+        await admin.execute("CREATE DATABASE yunbot_scratch")
     finally:
         await admin.close()
     print(_scratch_url())
@@ -80,7 +80,7 @@ async def drop(yes: bool) -> None:
         raise SystemExit(2)
     admin = await _connect(_admin_url())
     try:
-        await admin.execute("DROP DATABASE IF EXISTS agent_demo_scratch WITH (FORCE)")
+        await admin.execute("DROP DATABASE IF EXISTS yunbot_scratch WITH (FORCE)")
     finally:
         await admin.close()
     print(f"已删除 {SCRATCH_DB}")

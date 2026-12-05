@@ -1,4 +1,6 @@
 # FIX — a9a28cf..6867995 周期评审 P0 修复记录
+> 项目已于 1.1.0 更名为 YunBot；下文旧路径/命令为历史证据
+
 
 > 评审来源：[REVIEW-a9a28cf..6867995.md](REVIEW-a9a28cf..6867995.md)
 > 分支：`fix/review-a9a28cf-p0`（基：`main @ be4a8e3` = PR #18 合并 + 评审报告 `45b04cf`）。

@@ -3,8 +3,8 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "agent-demo"
-version = "1.0.11"
+name = "yunbot"
+version = "1.1.0"
 description = "YunBot：模块化、可自托管的 QQ 智能体，NoneBot2 薄适配层 + 平台无关 agentcore"
 readme = "README.md"
 license = "MIT"
@@ -12,7 +12,7 @@ requires-python = ">=3.11"
 authors = [{ name = "Xiaji-yu", email = "variant305@gmail.com" }]
 keywords = ["nonebot", "qq", "agent", "llm"]
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 5 - Production/Stable",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
@@ -61,9 +61,9 @@ packages = ["agentcore", "plugins"]
 plugins = []
 
 [project.urls]
-Homepage = "https://github.com/Xiaji-yu/agent-demo"
-Repository = "https://github.com/Xiaji-yu/agent-demo.git"
-Issues = "https://github.com/Xiaji-yu/agent-demo/issues"
+Homepage = "https://github.com/Xiaji-yu/yunbot"
+Repository = "https://github.com/Xiaji-yu/yunbot.git"
+Issues = "https://github.com/Xiaji-yu/yunbot/issues"
 
 [tool.ruff]
 target-version = "py311"

@@ -44,12 +44,12 @@ def _build(**over):
 
 class TestGuard:
     def test_rejects_production_like_names(self):
-        for name in ("qqagent", "agent-demo", "postgres"):
+        for name in ("qqagent", "yunbot", "postgres"):
             url = f"postgresql://u:p@127.0.0.1:5432/{name}"
             assert seed.guard_url(url), f"{name} 必须被拒绝"
 
     def test_allows_dev_names(self):
-        for name in ("qqagent_dev", "agent_demo_scratch", "qqagent_test"):
+        for name in ("qqagent_dev", "yunbot_scratch", "qqagent_test"):
             url = f"postgresql://u:p@127.0.0.1:5432/{name}"
             assert seed.guard_url(url) is None, f"{name} 应该放行"
 

@@ -111,7 +111,7 @@ async def fetch_page_raw(url: str) -> tuple[str | None, str]:
         ) as client:
             for _hop in range(_MAX_REDIRECTS + 1):
                 async with client.stream(
-                    "GET", current, headers={"User-Agent": "Mozilla/5.0 (agent-demo)"}
+                    "GET", current, headers={"User-Agent": "Mozilla/5.0 (yunbot)"}
                 ) as resp:
                     if resp.status_code in (301, 302, 303, 307, 308):
                         loc = resp.headers.get("location") or ""

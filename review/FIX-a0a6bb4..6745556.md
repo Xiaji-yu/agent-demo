@@ -1,4 +1,6 @@
 # FIX-a0a6bb4..6745556（对应 [REVIEW-a0a6bb4..6745556.md](REVIEW-a0a6bb4..6745556.md)）
+> 项目已于 1.1.0 更名为 YunBot；下文旧路径/命令为历史证据
+
 
 **修复日期**：2026-10-16　**验收口径**：默认套件 2454 passed / 58 skipped；PG 全量（qqagent_test）2522 passed / 9 skipped；ruff check + format 双绿（0.9.6）。
 

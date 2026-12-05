@@ -2,7 +2,7 @@
 """生产自更新：拉 main → 同步依赖 → 重启 → 校验 → 失败自动回滚。
 
 由 ``/update`` 通过 ``systemd-run --user`` 拉起，所以它**不在**
-``agent-demo.service`` 的 cgroup 里——服务重启时 systemd 清理的是服务的 cgroup，
+``yunbot.service`` 的 cgroup 里——服务重启时 systemd 清理的是服务的 cgroup，
 脚本不会被一起杀掉，回滚才有执行者（``start_new_session=True`` 不够：那只换会话，
 换不了 cgroup）。
 
@@ -39,8 +39,9 @@ from pathlib import Path
 
 BRANCH = "main"
 REMOTE = "origin"
-# 与 scripts/deploy.py 的 UNIT_NAME 一致；systemd 的 MainPID 从这里取
-UNIT = "agent-demo"
+# 与 scripts/deploy.py 的 UNIT_NAME 一致；升级期回退探测改名前的旧 unit。
+UNIT = "yunbot"
+UNIT_CANDIDATES = (UNIT, "agent-demo")
 BOOT_TIMEOUT = 90.0
 POLL_INTERVAL = 1.0
 MIN_FREE_BYTES = 2 * 1024**3
@@ -150,8 +151,8 @@ def _pid_runs_this_checkout(pid: int) -> bool:
     读不到 /proc（非 Linux / 进程已退）时验不了归属就不采信。
 
     M3（REVIEW-6867995..e079b8d）：判据从「裸子串」收紧为「按 argv 解出脚本
-    路径、realpath 后必须就是本 checkout 的 bot.py」——``agent-demo.bak`` /
-    ``agent-demo2`` 这类**路径前缀重叠**的残留 checkout，cmdline 同样含
+    路径、realpath 后必须就是本 checkout 的 bot.py」——``yunbot.bak`` /
+    ``yunbot2`` 这类**路径前缀重叠**的残留 checkout，cmdline 同样含
     ``bot.py`` 与 ROOT 子串，裸子串匹配会误采信并杀掉旧部署的进程。相对路径
     （deploy.py 生成的 ExecStart 形态）按 /proc/<pid>/cwd 解析；cwd 读不到就
     验不了归属，不采信。
@@ -187,17 +188,19 @@ def main_pid() -> int | None:
     「白拉代码 + 白同步两遍依赖」。preflight 现在会在 fetch **之前**探测这一项。
     """
     for bus in ((), ("--user",)):
-        proc = _run(
-            ["systemctl", *bus, "show", "-p", "MainPID", "--value", UNIT], timeout=10
-        )
-        raw = proc.stdout.strip()
-        if raw.isdigit() and int(raw) > 0:
-            pid = int(raw)
-            if _pid_runs_this_checkout(pid):
-                return pid
-            # 取到 PID 但 cmdline 不属于本 checkout：疑似同名残留 unit。继续找
-            # 下一条总线；两条都没有归属正确的 PID 就返回 None，由调用方拒绝——
-            # 宁可拒绝更新，也不要 SIGTERM 一个无关服务。
+        for unit in UNIT_CANDIDATES:
+            proc = _run(
+                ["systemctl", *bus, "show", "-p", "MainPID", "--value", unit],
+                timeout=10,
+            )
+            raw = proc.stdout.strip()
+            if raw.isdigit() and int(raw) > 0:
+                pid = int(raw)
+                if _pid_runs_this_checkout(pid):
+                    return pid
+                # 取到 PID 但 cmdline 不属于本 checkout：疑似同名残留 unit。继续找
+                # 下一条总线/旧 unit；都没有归属正确的 PID 就返回 None，由调用方拒绝——
+                # 宁可拒绝更新，也不要 SIGTERM 一个无关服务。
     return None
 
 
@@ -458,7 +461,7 @@ def _rollback(prev: str) -> tuple[bool, str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="agent-demo 生产自更新")
+    parser = argparse.ArgumentParser(description="YunBot 生产自更新")
     parser.add_argument(
         "--notify-to", default="", help="结果回执会话：private:<qq> / group:<gid>"
     )

@@ -13,7 +13,7 @@
 （备份排除 schema_migrations，恢复库必须能从空账本重建并通过启动修复）→ 删临时库。
 成功清场并退出 0；失败保留临时库现场退出 1，供排查。
 
-安全边界：写面只有 ``agent_demo_scratch``（固定名，与 scratch_db 同款
+安全边界：写面只有 ``yunbot_scratch``（固定名，与 scratch_db 同款
 ``DROP ... WITH (FORCE)``）；源库只读（count / 抽样 SELECT）；restore 显式传
 临时库连接串，不读 DATABASE_URL；不与运行中的 bot 互斥（L20 探测针对的是
 「恢复到生产库」，本脚本恢复目标是一次性临时库）。建库刻意向 scratch_db.create()

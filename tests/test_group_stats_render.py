@@ -11,6 +11,7 @@ import io
 import pytest
 
 from agentcore.render import cloud, fonts, rank, review
+from agentcore.render.branding import BRAND_HEIGHT
 from agentcore.render.cloud import (
     _font_size,
     _place,
@@ -143,7 +144,7 @@ class TestCloud:
             assert pos is not None
             x, y = pos
             assert 0 <= x and x + w <= cloud.W
-            assert 0 <= y and y + h <= cloud.H
+            assert BRAND_HEIGHT <= y and y + h <= cloud.H
             boxes.append((x, y, x + w, y + h))
 
     def test_font_size_monotonic_with_count(self):

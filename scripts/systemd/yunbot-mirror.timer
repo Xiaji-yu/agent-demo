@@ -1,5 +1,5 @@
 [Unit]
-Description=Daily mirror agent-demo PostgreSQL backups to NAS (fnOS)
+Description=Daily mirror yunbot PostgreSQL backups to NAS (fnOS)
 
 [Timer]
 # 03:30 由 bot 内 scheduler 产出当天的 dump，03:45 再镜像；

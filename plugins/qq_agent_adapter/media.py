@@ -229,7 +229,7 @@ def _shared_http_client() -> httpx.AsyncClient:
         _SHARED_HTTP = httpx.AsyncClient(
             timeout=_TIMEOUT,
             follow_redirects=False,
-            headers={"User-Agent": "Mozilla/5.0 (agent-demo)"},
+            headers={"User-Agent": "Mozilla/5.0 (yunbot)"},
         )
     return _SHARED_HTTP
 

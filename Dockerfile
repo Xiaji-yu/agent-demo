@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 #
-# agent-demo 容器镜像：与宿主机部署（scripts/deploy.py + systemd）跑同一份代码，
+# YunBot 容器镜像：与宿主机部署（scripts/deploy.py + systemd）跑同一份代码，
 # 差别只在「谁当 supervisor」——容器里由 compose 的 restart: unless-stopped +
 # init: true（tini）承担进程托管与信号转发。
 #

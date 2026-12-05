@@ -10,6 +10,7 @@ import io
 
 from PIL import Image
 
+from agentcore.render.branding import BRAND_HEIGHT
 from agentcore.render.table import render_table_png, split_tables
 
 TABLE = """| 职业 | 圣聆初雪 | 结城理 |
@@ -218,14 +219,15 @@ class TestTitleRows:
     def test_visual_styling_pixels(self):
         """像素断言守卫视觉元素（WebUI 黑白点阵主题）。
 
-        采样**表头行内部**（无标题时行 0..32，y=16 行中、x 避开左右外框）——
+        采样**表头行内部**（无标题时品牌栏下方行 0..32，y=BRAND_HEIGHT+16 行中、
+        x 避开左右外框）——
         整图取色会被"兜底色"骗过：墨底与外框同色、纸字与纸底同色，断言恒真
         （变异复核实测）。行分隔弱线无兜底源，整图断言即可；旧主题色（深蓝
         表头 / 斑马纹）必须不再出现，防止彩色主题哪天又被混回来。
         """
         img = Image.open(io.BytesIO(render_table_png(TABLE))).convert("RGB")
         w = img.size[0]
-        mid = {img.getpixel((x, 16)) for x in range(10, w - 10, 5)}
+        mid = {img.getpixel((x, BRAND_HEIGHT + 16)) for x in range(10, w - 10, 5)}
         assert (17, 17, 17) in mid  # 墨底表头 #111111（web .chip--ink）
         assert (245, 244, 241) in mid  # 表头纸字笔画 #f5f4f1
         assert (203, 201, 195) in set(img.getdata())  # 行分隔弱线 #cbc9c3

@@ -187,7 +187,7 @@ async def get_weather_text(city: str, days: int = 0) -> str:
     try:
         async with httpx.AsyncClient(timeout=10, follow_redirects=True) as client:
             resp = await client.get(
-                url, params=params, headers={"User-Agent": "curl/8 (agent-demo)"}
+                url, params=params, headers={"User-Agent": "curl/8 (yunbot)"}
             )
             resp.raise_for_status()
     except Exception as e:

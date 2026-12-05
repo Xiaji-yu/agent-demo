@@ -1454,7 +1454,7 @@ class TestScratchDbGuards:
     def test_fixed_name_constant(self):
         """scratch_db 已收敛为固定库名（--name 移除）：动态标识符不复存在。"""
         mod = self._load_module()
-        assert mod.SCRATCH_DB == "agent_demo_scratch"
+        assert mod.SCRATCH_DB == "yunbot_scratch"
         assert not hasattr(mod, "_quote_ident") and not hasattr(mod, "_check_name")
 
     def test_ddl_is_literal_without_dynamic_construction(self):
@@ -1463,10 +1463,9 @@ class TestScratchDbGuards:
         mod = self._load_module()
         source = Path(mod.__file__).read_text(encoding="utf-8")
         assert (
-            'execute("DROP DATABASE IF EXISTS agent_demo_scratch WITH (FORCE)")'
-            in source
+            'execute("DROP DATABASE IF EXISTS yunbot_scratch WITH (FORCE)")' in source
         )
-        assert 'execute("CREATE DATABASE agent_demo_scratch")' in source
+        assert 'execute("CREATE DATABASE yunbot_scratch")' in source
         assert "execute(f" not in source
         assert ".format(" not in source
 

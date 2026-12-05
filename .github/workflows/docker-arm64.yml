@@ -59,7 +59,7 @@ jobs:
           # arm 构建很贵，层缓存必须跨运行复用，否则每次都在 qemu 里重跑 apt
           cache-from: type=gha
           cache-to: type=gha,mode=max
-          tags: agent-demo:arm64-check
+          tags: yunbot:arm64-check
 
       # COPY 成功只说明路径匹配上了；PG 客户端能不能真正加载被拷进去的 libpq
       # 是另一回事（缺依赖库时 pg_dump 才在启动时报 shared library 缺失）。
@@ -67,6 +67,6 @@ jobs:
       - name: Verify pg_dump/psql load libpq
         run: |
           docker run --rm --platform linux/arm64 \
-            --entrypoint /usr/local/pg16/pg_dump agent-demo:arm64-check --version
+            --entrypoint /usr/local/pg16/pg_dump yunbot:arm64-check --version
           docker run --rm --platform linux/arm64 \
-            --entrypoint /usr/local/pg16/psql agent-demo:arm64-check --version
+            --entrypoint /usr/local/pg16/psql yunbot:arm64-check --version

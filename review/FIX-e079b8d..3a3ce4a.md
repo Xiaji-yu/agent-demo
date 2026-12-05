@@ -1,4 +1,6 @@
 # FIX-e079b8d..3a3ce4a.md
+> 项目已于 1.1.0 更名为 YunBot；下文旧路径/命令为历史证据
+
 
 对应评审：[`review/REVIEW-e079b8d..3a3ce4a.md`](REVIEW-e079b8d..3a3ce4a.md)（H1 + M×10 + L×14）。
 分支：`fix/review-e079b8d-3a3ce4a`。修复日期：2026-11-13。

@@ -1,6 +1,6 @@
-# agent-demo 代码评审规范（Review Workflow）
+# YunBot 代码评审规范（Review Workflow）
 
-> 本规范固化 agent-demo 的增量代码评审流程。所有评审活动（无论由人还是 AI 代理执行）都按此执行；
+> 本规范固化 YunBot 的增量代码评审流程。所有评审活动（无论由人还是 AI 代理执行）都按此执行；
 > 产出物统一存放在 `review/` 目录。
 
 > ### ⚠️ 产物布局（硬性约定，重点标注）
@@ -108,7 +108,7 @@ BACKLOG 头部 DOCS-STATS 计数块（M13 类手写漂移），`--write-stats` �
 ## 5. 报告模板
 
 ```markdown
-# agent-demo 近期 Commit 评审报告
+# YunBot 近期 Commit 评审报告
 **评审范围**：<start>..<end>（N 个 commit）
 **评审日期**：YYYY-MM-DD
 **评审方式**：N 个并行子代理分线审查（线1/线2/…）+ 主代理逐条实证（实跑测试、复现、证伪）

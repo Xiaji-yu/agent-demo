@@ -1,4 +1,6 @@
 # REVIEW — 上游 main `a9a28cf`（1.0.4 评审修复批次）+ 本 fork 差异面评审
+> 项目已于 1.1.0 更名为 YunBot；下文旧路径/命令为历史证据
+
 
 > 范围：上游 `Xiaji-yu/agent-demo` main 顶端 merge commit `a9a28cf7779fea8389cf510d077c12a8166a275a`
 > （parents `858afcc` = 旧 main、`f786183` = `fix/review-63f9444-858afcc`；相对 `858afcc` 净变更

@@ -1,4 +1,6 @@
 # agent-demo 近期 Commit 评审报告
+> 项目已于 1.1.0 更名为 YunBot；下文旧路径/命令为历史证据
+
 
 **评审范围**：d730827..2ed7c63（5 个 commit：af2ed2f 沙箱解压退役 → a4b38dd 视觉回捞/统计白名单 → 9ded5e1 多 provider+运行时切模型 → 484e6ce 17 设置簇 web 面板 → 2ed7c63 docs 同步）+ 未提交预审（`[trigger-miss]` 诊断：matcher.py / test_matcher.py / .env.example / docs/features-messaging.md）
 **评审日期**：2026-10-20

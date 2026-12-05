@@ -1,4 +1,6 @@
 # FIX 记录：REVIEW-6ec3f7c..a36ea1d
+> 项目已于 1.1.0 更名为 YunBot；下文旧路径/命令为历史证据
+
 
 对应评审：[REVIEW-6ec3f7c..a36ea1d.md](REVIEW-6ec3f7c..a36ea1d.md)（**1H / 17M / 25L**）。
 修复范围：`6ec3f7c..a36ea1d` 已提交区间 + 未提交的点歌语音功能预审。

@@ -110,9 +110,9 @@ class TestTableBlocks:
         seen: list[str] = []
         real_render = tc.render_table_png
 
-        def spy(markdown: str):
+        def spy(markdown: str, **kwargs):
             seen.append(markdown)
-            return real_render(markdown)
+            return real_render(markdown, **kwargs)
 
         monkeypatch.setattr(tc, "render_table_png", spy)
         blocks = tc._body_blocks(
@@ -132,9 +132,9 @@ class TestTableBlocks:
         seen: list[str] = []
         real_render = tc.render_table_png
 
-        def spy(markdown: str):
+        def spy(markdown: str, **kwargs):
             seen.append(markdown)
-            return real_render(markdown)
+            return real_render(markdown, **kwargs)
 
         monkeypatch.setattr(tc, "render_table_png", spy)
         table = "| 项目 | 数值 |\n|---|---|\n| 攻击 | 100 |"
@@ -153,9 +153,9 @@ class TestTableBlocks:
         seen: list[str] = []
         real_render = tc.render_table_png
 
-        def spy(markdown: str):
+        def spy(markdown: str, **kwargs):
             seen.append(markdown)
-            return real_render(markdown)
+            return real_render(markdown, **kwargs)
 
         monkeypatch.setattr(tc, "render_table_png", spy)
         result = tc.render_text_card_png(
